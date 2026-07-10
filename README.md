@@ -222,8 +222,4 @@ The resulting matrix can be observed in **Matrix C RAM** after execution complet
 
 Computer Science Student at IBA Karachi
 
----
 
-## License
-
-This project is released for educational and research purposes.
