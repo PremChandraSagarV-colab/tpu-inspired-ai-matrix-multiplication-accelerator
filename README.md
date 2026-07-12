@@ -213,6 +213,10 @@ The resulting matrix can be observed in **Matrix C RAM** after execution complet
 - Pipeline optimization
 - Cache-aware memory architecture
 
+# License
+
+This project is licensed under the **MIT License**. 
+
 
 ---
 
