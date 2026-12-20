@@ -19,7 +19,7 @@ The server uses Python's standard library and binds to loopback. Matrix data sta
 Cij = Ai1 × B1j + Ai2 × B2j
 ```
 
-All four outputs are computed in parallel. The inputs are unsigned 9-bit ports; the intended demo inputs are 0–15, giving a maximum output of 450.
+All four outputs are computed in parallel. The lane operand pins are unsigned 4-bit ports (0–15); zero-extenders widen them to the 9-bit multiplier inputs. Each output is 9 bits wide, and the maximum output is 450.
 
 The 2×2 browser trace is a backend schedule model; the downloadable Logisim circuit is a combinational baseline, not a clocked systolic accelerator. **Verify in Logisim** sends the current values to the Python backend, which builds a native Logisim test vector, runs the actual `.circ` with Logisim Evolution's batch test-vector runner, and displays pass/fail. It compares the circuit's four outputs with expected values in that vector. It does not perform GUI pin poking or read output-pin values back into the browser.
 

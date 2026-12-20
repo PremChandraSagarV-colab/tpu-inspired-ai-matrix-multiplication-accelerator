@@ -239,7 +239,7 @@ def logisim_test_vector(a: list[list[int]], b: list[list[int]]) -> tuple[str, li
         "C22_A21", "C22_B12", "C22_A22", "C22_B22",
     ]
     output_names = ["C11", "C12", "C21", "C22"]
-    header = " ".join([*(f"{name}[9]" for name in input_names), *(f"{name}[9]" for name in output_names)])
+    header = " ".join([*(f"{name}[4]" for name in input_names), *(f"{name}[9]" for name in output_names)])
     expected = [result[0][0], result[0][1], result[1][0], result[1][1]]
     return f"# Tile Lab 2x2 Logisim hardware check\n{header}\n{' '.join(map(str, inputs + expected))}\n", result
 

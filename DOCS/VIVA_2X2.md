@@ -9,6 +9,7 @@ The downloaded Logisim circuit has four combinational dot-product lanes. Each la
 ## Datapath and widths
 
 - A and B entries are unsigned 4-bit values, so each input is 0–15.
+- Each 4-bit lane input passes through a zero-extender before reaching a 9-bit multiplier input.
 - One product is at most `15×15 = 225`, which needs 8 unsigned bits.
 - A two-product sum is at most `225+225 = 450`, which fits in 9 unsigned bits (range 0–511).
 - Each of four output lanes computes one result independently and in parallel.

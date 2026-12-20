@@ -53,7 +53,7 @@ The local Python server exposes:
 
 The response includes the C matrix, one event list per modeled clock cycle, active PE coordinates, operand values, product, accumulator value, tile coordinates, and aggregate MAC/cycle counts. Invalid dimensions or out-of-range/non-integer values return HTTP 400 with a readable error.
 
-For 2×2 mode, values are unsigned 4-bit (0–15) and outputs are 9-bit (0–450). The browser schedule is a model; `logisim-verify` independently executes the combinational Logisim circuit against a generated vector and returns its pass/fail report. It does not claim that the circuit is the clocked systolic implementation shown by the schedule.
+For 2×2 mode, the 16 operand pins are unsigned 4-bit (0–15). A zero-extender widens each operand to the 9-bit multiplier inputs; each of the four 9-bit output lanes computes a two-term dot product, with a maximum result of 450. The browser schedule is a model; `logisim-verify` independently executes the combinational Logisim circuit against a generated vector and returns its pass/fail report. It does not claim that the circuit is the clocked systolic implementation shown by the schedule.
 
 Example request:
 

@@ -1,5 +1,7 @@
 import unittest
+import xml.etree.ElementTree as ET
 from io import BytesIO
+from pathlib import Path
 from zipfile import ZipFile
 
 from server import InputError, find_logisim, logisim_2x2_package, logisim_image, logisim_package, logisim_test_vector, simulate, signed_word, verify_logisim_2x2
@@ -24,10 +26,27 @@ class SystolicModelTests(unittest.TestCase):
             self.assertIn("C21,3,5,4,7,43", lane_values)
             self.assertIn("C22,3,6,4,8,50", lane_values)
 
+    def test_logisim_operand_pins_are_four_bit_and_zero_extended(self):
+        circuit_path = Path(__file__).resolve().parent.parent / "TPU_2x2_Parallel_MAC_Baseline.circ"
+        root = ET.parse(circuit_path).getroot()
+        circuit = next(c for c in root.findall("circuit") if c.get("name") == "main")
+        pins = [c for c in circuit.findall("comp") if c.get("name") == "Pin"]
+        widths = {
+            next(a.get("val") for a in pin.findall("a") if a.get("name") == "label"):
+            next(a.get("val") for a in pin.findall("a") if a.get("name") == "width")
+            for pin in pins
+        }
+        operands = [name for name in widths if "_" in name]
+        outputs = [name for name in ("C11", "C12", "C21", "C22") if name in widths]
+        self.assertEqual(len(operands), 16)
+        self.assertTrue(all(widths[name] == "4" for name in operands))
+        self.assertTrue(all(widths[name] == "9" for name in outputs))
+        self.assertEqual(sum(c.get("name") == "Bit Extender" for c in circuit.findall("comp")), 16)
+
     def test_native_logisim_vector_orders_lanes_and_expected_outputs(self):
         vector, result = logisim_test_vector([[1, 2], [3, 4]], [[5, 6], [7, 8]])
         self.assertEqual(result, [[19, 22], [43, 50]])
-        self.assertIn("C11_A11[9] C11_B11[9]", vector)
+        self.assertIn("C11_A11[4] C11_B11[4]", vector)
         self.assertIn("1 5 2 7 1 6 2 8 3 5 4 7 3 6 4 8 19 22 43 50", vector)
 
     @unittest.skipUnless(find_logisim(), "Logisim Evolution is not installed")

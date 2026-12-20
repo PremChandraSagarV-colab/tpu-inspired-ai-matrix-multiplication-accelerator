@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='UTF-8'?>
+<?xml version='1.0' encoding='utf-8'?>
 <project source="4.0.0" version="1.0">
   <lib desc="#Wiring" name="0" />
   <lib desc="#Gates" name="1" />
@@ -49,25 +49,25 @@
       <a name="appearance" val="NewPins" />
       <a name="label" val="C11_A11" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,230)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C11_B11" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,330)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C11_A12" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,350)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C11_B21" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="3" loc="(450,220)" name="Multiplier">
       <a name="width" val="9" />
@@ -80,14 +80,14 @@
     </comp>
     <wire from="(100,210)" to="(180,210)" />
     <wire from="(180,210)" to="(180,210)" />
-    <wire from="(180,210)" to="(410,210)" />
+    <wire from="(180,210)" to="(370,210)" />
     <wire from="(100,230)" to="(200,230)" />
     <wire from="(200,230)" to="(200,230)" />
-    <wire from="(200,230)" to="(410,230)" />
+    <wire from="(200,230)" to="(370,230)" />
     <wire from="(100,330)" to="(220,330)" />
-    <wire from="(220,330)" to="(410,330)" />
+    <wire from="(220,330)" to="(370,330)" />
     <wire from="(100,350)" to="(240,350)" />
-    <wire from="(240,350)" to="(410,350)" />
+    <wire from="(240,350)" to="(370,350)" />
     <wire from="(450,220)" to="(500,220)" />
     <wire from="(500,220)" to="(500,270)" />
     <wire from="(500,270)" to="(760,270)" />
@@ -107,25 +107,25 @@
       <a name="appearance" val="NewPins" />
       <a name="label" val="C12_A11" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,730)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C12_B12" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,830)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C12_A12" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,850)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C12_B22" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="3" loc="(450,720)" name="Multiplier">
       <a name="width" val="9" />
@@ -138,14 +138,14 @@
     </comp>
     <wire from="(100,710)" to="(180,710)" />
     <wire from="(180,710)" to="(180,710)" />
-    <wire from="(180,710)" to="(410,710)" />
+    <wire from="(180,710)" to="(370,710)" />
     <wire from="(100,730)" to="(200,730)" />
     <wire from="(200,730)" to="(200,730)" />
-    <wire from="(200,730)" to="(410,730)" />
+    <wire from="(200,730)" to="(370,730)" />
     <wire from="(100,830)" to="(220,830)" />
-    <wire from="(220,830)" to="(410,830)" />
+    <wire from="(220,830)" to="(370,830)" />
     <wire from="(100,850)" to="(240,850)" />
-    <wire from="(240,850)" to="(410,850)" />
+    <wire from="(240,850)" to="(370,850)" />
     <wire from="(450,720)" to="(500,720)" />
     <wire from="(500,720)" to="(500,770)" />
     <wire from="(500,770)" to="(760,770)" />
@@ -165,25 +165,25 @@
       <a name="appearance" val="NewPins" />
       <a name="label" val="C21_A21" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,1230)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C21_B11" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,1330)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C21_A22" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,1350)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C21_B21" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="3" loc="(450,1220)" name="Multiplier">
       <a name="width" val="9" />
@@ -196,14 +196,14 @@
     </comp>
     <wire from="(100,1210)" to="(180,1210)" />
     <wire from="(180,1210)" to="(180,1210)" />
-    <wire from="(180,1210)" to="(410,1210)" />
+    <wire from="(180,1210)" to="(370,1210)" />
     <wire from="(100,1230)" to="(200,1230)" />
     <wire from="(200,1230)" to="(200,1230)" />
-    <wire from="(200,1230)" to="(410,1230)" />
+    <wire from="(200,1230)" to="(370,1230)" />
     <wire from="(100,1330)" to="(220,1330)" />
-    <wire from="(220,1330)" to="(410,1330)" />
+    <wire from="(220,1330)" to="(370,1330)" />
     <wire from="(100,1350)" to="(240,1350)" />
-    <wire from="(240,1350)" to="(410,1350)" />
+    <wire from="(240,1350)" to="(370,1350)" />
     <wire from="(450,1220)" to="(500,1220)" />
     <wire from="(500,1220)" to="(500,1270)" />
     <wire from="(500,1270)" to="(760,1270)" />
@@ -223,25 +223,25 @@
       <a name="appearance" val="NewPins" />
       <a name="label" val="C22_A21" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,1730)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C22_B12" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,1830)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C22_A22" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="0" loc="(100,1850)" name="Pin">
       <a name="appearance" val="NewPins" />
       <a name="label" val="C22_B22" />
       <a name="radix" val="10unsigned" />
-      <a name="width" val="9" />
+      <a name="width" val="4" />
     </comp>
     <comp lib="3" loc="(450,1720)" name="Multiplier">
       <a name="width" val="9" />
@@ -254,14 +254,14 @@
     </comp>
     <wire from="(100,1710)" to="(180,1710)" />
     <wire from="(180,1710)" to="(180,1710)" />
-    <wire from="(180,1710)" to="(410,1710)" />
+    <wire from="(180,1710)" to="(370,1710)" />
     <wire from="(100,1730)" to="(200,1730)" />
     <wire from="(200,1730)" to="(200,1730)" />
-    <wire from="(200,1730)" to="(410,1730)" />
+    <wire from="(200,1730)" to="(370,1730)" />
     <wire from="(100,1830)" to="(220,1830)" />
-    <wire from="(220,1830)" to="(410,1830)" />
+    <wire from="(220,1830)" to="(370,1830)" />
     <wire from="(100,1850)" to="(240,1850)" />
-    <wire from="(240,1850)" to="(410,1850)" />
+    <wire from="(240,1850)" to="(370,1850)" />
     <wire from="(450,1720)" to="(500,1720)" />
     <wire from="(500,1720)" to="(500,1770)" />
     <wire from="(500,1770)" to="(760,1770)" />
@@ -277,5 +277,5 @@
       <a name="facing" val="west" />
     </comp>
     <wire from="(800,1780)" to="(1000,1780)" />
-  </circuit>
+  <comp lib="0" loc="(410,210)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,230)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,330)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,350)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,710)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,730)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,830)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,850)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,1210)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,1230)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,1330)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,1350)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,1710)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,1730)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,1830)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp><comp lib="0" loc="(410,1850)" name="Bit Extender"><a name="in_width" val="4" /><a name="out_width" val="9" /><a name="type" val="zero" /><a name="facing" val="east" /></comp></circuit>
 </project>
