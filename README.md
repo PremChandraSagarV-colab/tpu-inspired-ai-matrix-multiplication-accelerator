@@ -29,6 +29,8 @@ The server uses only Python's standard library. It listens on the local loopback
 
 The web model uses row-major tile order. For a matrix side of `N`, the operation performs `N³` MACs. One 4×4 tile needs 10 cycles (fill, compute, drain). For larger sizes, a tile run is repeated for each output and reduction tile.
 
+The GitHub Actions workflow runs the simulator tests on Python 3.10, 3.11, and 3.12 for pushes and pull requests.
+
 ## Original Logisim Evolution circuits
 
 The repository includes both architectures from the original project:
@@ -86,6 +88,7 @@ The spreadsheets remain useful for exploring the original circuit. Tile Lab offe
 - Added a cycle-by-cycle view of all 16 PEs, MAC activity, and the output matrix.
 - Added 4×4, 8×8, and 12×12 tiled behavioral runs with explicit 16-bit accumulator semantics.
 - Added automated verification for known products, tiled results, overflow, and invalid inputs.
+- Added GitHub Actions checks across three Python versions.
 - Reworked the README and added an architecture guide and one-click Windows launcher.
 
 ## Provenance and license
