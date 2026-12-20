@@ -27,11 +27,12 @@ The supplied Logisim `.circ` is a **combinational baseline**. It has no clocked 
 2. The Python server checks matrix dimensions and enforces the 0–15 input range in 2×2 mode.
 3. The server computes C and emits the event list for each modeled cycle, including PE location, operands, product, accumulator, and output cell.
 4. The browser uses that response for the result table, PE highlights, counters, playback, and trace.
-5. `/api/logisim-export` packages the baseline `.circ` with matrix values and lane-by-lane expected inputs so the user can enter and inspect them in Logisim.
+5. `/api/logisim-verify` creates a native test vector, runs Logisim Evolution batch mode on the actual `.circ`, and returns the pass/fail report to the browser.
+6. `/api/logisim-export` packages the baseline `.circ` with matrix values and lane-by-lane expected inputs for manual inspection in Logisim.
 
 ## Tests and evidence
 
-The Python suite covers the sample result, cycle event counts, input validation, package contents and the earlier 4×4/tiled behavioral modes. The `.circ` file opened in Logisim Evolution 4.0.0, but its pins and output values have not yet been GUI-verified. Do not claim the GUI output was tested until each lane is entered and checked in Logisim.
+The Python suite covers the sample result, cycle event counts, input validation, native vector mapping, package contents, and 4×4/tiled behavioral modes. Logisim Evolution 4.0.0 batch test-vector mode evaluated the actual `.circ` and reported `Passed: 1, Failed: 0`. The GUI remains locked, so manual Poke-tool entry and visual pin inspection have not been done.
 
 ## Likely questions
 
@@ -41,6 +42,6 @@ The Python suite covers the sample result, cycle event counts, input validation,
 
 **Is this already a complete systolic accelerator?** No. The Logisim file is a combinational parallel-MAC baseline. A complete systolic implementation still needs registered A/B forwarding, partial-sum registers, a sequencer, and input/output storage.
 
-**What does the browser simulate?** It calculates the same matrix result and animates a modeled wavefront. It is not gate-level or Logisim co-simulation.
+**What does the browser simulate?** It calculates the result and animates a modeled wavefront. The separate **Verify in Logisim** action runs the actual combinational `.circ` through Logisim's native test-vector runner and compares its outputs. That batch check is not a clocked co-simulation of the wavefront.
 
 **What would be next?** Refactor a MAC lane as a PE, add A/B/accumulator registers, connect four PEs with neighbor forwarding, then add an FSM for load/compute/store/done and verify the Logisim outputs against the backend.

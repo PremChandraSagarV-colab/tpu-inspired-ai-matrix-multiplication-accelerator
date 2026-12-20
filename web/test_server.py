@@ -2,7 +2,7 @@ import unittest
 from io import BytesIO
 from zipfile import ZipFile
 
-from server import InputError, logisim_2x2_package, logisim_image, logisim_package, simulate, signed_word
+from server import InputError, find_logisim, logisim_2x2_package, logisim_image, logisim_package, logisim_test_vector, simulate, signed_word, verify_logisim_2x2
 
 
 class SystolicModelTests(unittest.TestCase):
@@ -16,11 +16,29 @@ class SystolicModelTests(unittest.TestCase):
     def test_two_by_two_logisim_package_has_lane_values(self):
         with ZipFile(BytesIO(logisim_2x2_package([[1, 2], [3, 4]], [[5, 6], [7, 8]]))) as bundle:
             self.assertIn("TPU_2x2_Parallel_MAC_Baseline.circ", bundle.namelist())
+            self.assertIn("logisim_test_vector.txt", bundle.namelist())
+            self.assertIn(b"19 22 43 50", bundle.read("logisim_test_vector.txt"))
             lane_values = bundle.read("lane_values.csv").decode()
             self.assertIn("C11,1,5,2,7,19", lane_values)
             self.assertIn("C12,1,6,2,8,22", lane_values)
             self.assertIn("C21,3,5,4,7,43", lane_values)
             self.assertIn("C22,3,6,4,8,50", lane_values)
+
+    def test_native_logisim_vector_orders_lanes_and_expected_outputs(self):
+        vector, result = logisim_test_vector([[1, 2], [3, 4]], [[5, 6], [7, 8]])
+        self.assertEqual(result, [[19, 22], [43, 50]])
+        self.assertIn("C11_A11[9] C11_B11[9]", vector)
+        self.assertIn("1 5 2 7 1 6 2 8 3 5 4 7 3 6 4 8 19 22 43 50", vector)
+
+    @unittest.skipUnless(find_logisim(), "Logisim Evolution is not installed")
+    def test_actual_logisim_circuit_passes_demo_vector(self):
+        run = verify_logisim_2x2([[1, 2], [3, 4]], [[5, 6], [7, 8]])
+        self.assertTrue(run["passed"], run["report"])
+        self.assertEqual(run["result"], [[19, 22], [43, 50]])
+        self.assertIn("Passed: 1, Failed: 0", run["report"])
+        max_width = verify_logisim_2x2([[15, 15], [15, 15]], [[15, 15], [15, 15]])
+        self.assertTrue(max_width["passed"], max_width["report"])
+        self.assertEqual(max_width["result"], [[450, 450], [450, 450]])
 
     def test_four_by_four_wavefront_and_known_product(self):
         a = [[1, 2, 3, 4], [2, 0, 1, 3], [3, 1, 2, 0], [1, 1, 1, 1]]

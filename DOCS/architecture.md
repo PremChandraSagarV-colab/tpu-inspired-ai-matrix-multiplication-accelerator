@@ -48,8 +48,12 @@ The local Python server exposes:
 
 - `GET /api/health` — simulator status, supported matrix sizes, and tile size.
 - `POST /api/simulate` — JSON object with square integer matrices `a` and `b`.
+- `POST /api/logisim-verify` — generates a native test vector for the 2×2 inputs and invokes Logisim Evolution's batch test-vector runner against `TPU_2x2_Parallel_MAC_Baseline.circ`.
+- `POST /api/logisim-export` — packages a 2×2 circuit/test-vector bundle or the existing 4×4 RAM images.
 
 The response includes the C matrix, one event list per modeled clock cycle, active PE coordinates, operand values, product, accumulator value, tile coordinates, and aggregate MAC/cycle counts. Invalid dimensions or out-of-range/non-integer values return HTTP 400 with a readable error.
+
+For 2×2 mode, values are unsigned 4-bit (0–15) and outputs are 9-bit (0–450). The browser schedule is a model; `logisim-verify` independently executes the combinational Logisim circuit against a generated vector and returns its pass/fail report. It does not claim that the circuit is the clocked systolic implementation shown by the schedule.
 
 Example request:
 

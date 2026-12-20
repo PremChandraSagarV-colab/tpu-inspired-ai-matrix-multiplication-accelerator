@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
+import tempfile
 from io import BytesIO
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -184,6 +188,8 @@ def logisim_2x2_package(a: Any, b: Any) -> bytes:
             f"{matrix},{r + 1}{c + 1},{values[r][c]}\n"
             for matrix, values in (("A", a), ("B", b)) for r in range(2) for c in range(2)
         ))
+        vector, _ = logisim_test_vector(a, b)
+        bundle.writestr("logisim_test_vector.txt", vector)
         bundle.writestr(
             "lane_values.csv",
             "lane,input_1,input_2,input_3,input_4,expected_output\n"
@@ -198,9 +204,82 @@ def logisim_2x2_package(a: Any, b: Any) -> bytes:
             "Open TPU_2x2_Parallel_MAC_Baseline.circ in Logisim Evolution.\n"
             "For each output lane, enter its four values from lane_values.csv on the four labeled pins.\n"
             "Each output equals (input_1 * input_2) + (input_3 * input_4).\n"
-            "No clock, FSM, RAM, or automatic browser-to-Logisim interface is present.\n",
+            "Run from a terminal with: logisim-evolution --test-vector main logisim_test_vector.txt TPU_2x2_Parallel_MAC_Baseline.circ\n"
+            "The Tile Lab Verify in Logisim button runs this test vector automatically.\n"
+            "No clock, FSM, or RAM is present in this baseline circuit.\n",
         )
     return archive.getvalue()
+
+
+def find_logisim() -> str | None:
+    """Find Logisim Evolution CLI configured by the user or installed locally."""
+    configured = os.environ.get("TILE_LAB_LOGISIM_EXE")
+    candidates = [configured] if configured else []
+    candidates.extend((
+        str(ROOT.parent.parent / "logisim-app" / "logisim-evolution" / "logisim-evolution.exe"),
+        shutil.which("logisim-evolution.exe") or "",
+        shutil.which("logisim-evolution") or "",
+    ))
+    return next((candidate for candidate in candidates if candidate and Path(candidate).is_file()), None)
+
+
+def logisim_test_vector(a: list[list[int]], b: list[list[int]]) -> tuple[str, list[list[int]]]:
+    """Build a native Logisim test vector for the four labeled 2x2 MAC lanes."""
+    a = validate_matrix(a, "A", 2, word_bits=4, unsigned=True)
+    b = validate_matrix(b, "B", 2, word_bits=4, unsigned=True)
+    result = [[sum(a[i][k] * b[k][j] for k in range(2)) for j in range(2)] for i in range(2)]
+    inputs = [a[0][0], b[0][0], a[0][1], b[1][0],
+              a[0][0], b[0][1], a[0][1], b[1][1],
+              a[1][0], b[0][0], a[1][1], b[1][0],
+              a[1][0], b[0][1], a[1][1], b[1][1]]
+    input_names = [
+        "C11_A11", "C11_B11", "C11_A12", "C11_B21",
+        "C12_A11", "C12_B12", "C12_A12", "C12_B22",
+        "C21_A21", "C21_B11", "C21_A22", "C21_B21",
+        "C22_A21", "C22_B12", "C22_A22", "C22_B22",
+    ]
+    output_names = ["C11", "C12", "C21", "C22"]
+    header = " ".join([*(f"{name}[9]" for name in input_names), *(f"{name}[9]" for name in output_names)])
+    expected = [result[0][0], result[0][1], result[1][0], result[1][1]]
+    return f"# Tile Lab 2x2 Logisim hardware check\n{header}\n{' '.join(map(str, inputs + expected))}\n", result
+
+
+def verify_logisim_2x2(a: Any, b: Any) -> dict[str, Any]:
+    """Run the actual 2x2 .circ circuit in Logisim Evolution's batch test runner."""
+    a = validate_matrix(a, "A", 2, word_bits=4, unsigned=True)
+    b = validate_matrix(b, "B", 2, word_bits=4, unsigned=True)
+    executable = find_logisim()
+    if executable is None:
+        raise InputError("Logisim Evolution was not found. Set TILE_LAB_LOGISIM_EXE to its executable path, then restart Tile Lab.")
+    circuit = ROOT.parent / "TPU_2x2_Parallel_MAC_Baseline.circ"
+    if not circuit.is_file():
+        raise InputError("The 2×2 Logisim circuit file is missing from the project folder.")
+    vector, expected = logisim_test_vector(a, b)
+    with tempfile.TemporaryDirectory(prefix="tile-lab-logisim-") as temporary:
+        vector_path = Path(temporary) / "matrix_test.txt"
+        vector_path.write_text(vector, encoding="ascii")
+        try:
+            completed = subprocess.run(
+                [executable, "--test-vector", "main", str(vector_path), str(circuit)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=60,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise InputError("Logisim's hardware check timed out after 60 seconds.") from exc
+        report = (completed.stdout + "\n" + completed.stderr).strip()
+        passed = completed.returncode == 0 and "Passed: 1, Failed: 0" in report
+        return {
+            "passed": passed,
+            "result": expected,
+            "commandExitCode": completed.returncode,
+            "report": report[-3000:],
+            "simulator": "Logisim Evolution batch test-vector runner",
+        }
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -208,7 +287,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         if self.path == "/api/health":
-            return self._json(200, {"ok": True, "sizes": sorted(SIZES), "tileSize": TILE})
+            return self._json(200, {"ok": True, "sizes": sorted(SIZES), "tileSize": TILE, "logisimAvailable": find_logisim() is not None})
         if self.path != "/" and self.path != "/index.html":
             return self._json(404, {"error": "Not found"})
         payload = (ROOT / "index.html").read_bytes()
@@ -220,6 +299,16 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_POST(self) -> None:  # noqa: N802
+        if self.path == "/api/logisim-verify":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 2 or length > 16_000:
+                    raise InputError("Request body is empty or too large.")
+                body = json.loads(self.rfile.read(length))
+                result = verify_logisim_2x2(body.get("a"), body.get("b"))
+                return self._json(200 if result["passed"] else 422, result)
+            except (InputError, json.JSONDecodeError, AttributeError, TypeError) as exc:
+                return self._json(400, {"error": str(exc) or "Invalid matrix input."})
         if self.path == "/api/logisim-export":
             try:
                 length = int(self.headers.get("Content-Length", "0"))

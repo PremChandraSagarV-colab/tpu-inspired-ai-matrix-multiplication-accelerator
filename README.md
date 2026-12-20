@@ -21,14 +21,14 @@ Cij = Ai1 × B1j + Ai2 × B2j
 
 All four outputs are computed in parallel. The inputs are unsigned 9-bit ports; the intended demo inputs are 0–15, giving a maximum output of 450.
 
-The browser does not control Logisim or read its output pins. The 2×2 browser trace is a backend schedule model; the downloadable Logisim circuit is a combinational baseline and must be entered and checked in Logisim separately. It is not a finished clocked systolic accelerator.
+The 2×2 browser trace is a backend schedule model; the downloadable Logisim circuit is a combinational baseline, not a clocked systolic accelerator. **Verify in Logisim** sends the current values to the Python backend, which builds a native Logisim test vector, runs the actual `.circ` with Logisim Evolution's batch test-vector runner, and displays pass/fail. It compares the circuit's four outputs with expected values in that vector. It does not perform GUI pin poking or read output-pin values back into the browser.
 
 ### Run the sample in Logisim
 
 1. Install Logisim Evolution 4.0.0 or a compatible newer release.
 2. Open `TPU_2x2_Parallel_MAC_Baseline.circ`.
 3. Use the Poke tool to enter the four lane operands from `lane_values.csv` on pins with matching labels.
-4. Read each decimal output and compare with the expected value.
+4. Read each decimal output and compare with the expected value. You can also use **Verify in Logisim** in Tile Lab to run the same check automatically.
 
 The sample inputs are:
 
@@ -39,6 +39,8 @@ C = [[19, 22], [43, 50]]
 ```
 
 In Tile Lab, **Export Logisim package** creates a ZIP with the `.circ`, matrix values, and mapped lane values for the current 2×2 inputs. It exports a manual test setup; it does not launch or control Logisim.
+
+For the batch verification button, Tile Lab searches for Logisim Evolution in `../logisim-app/logisim-evolution/logisim-evolution.exe` and on `PATH`. To point at another installation, set `TILE_LAB_LOGISIM_EXE` to the executable path before starting `web/server.py`.
 
 ### Full systolic accelerator status
 
@@ -54,8 +56,9 @@ Open `MMULT_SYSTOLIC.circ` in Logisim Evolution and select `MMULT4` or `SYSTOLIC
 
 ## Verification status
 
-- Backend tests check the 2×2 expected result, four-cycle event schedule, input range, and package contents, along with the existing 4×4 and tiled model behavior.
-- Logisim Evolution 4.0.0 opened the 2×2 `.circ` file, but the desktop became locked before pin-level entry and output inspection. The circuit output has therefore **not yet been verified in Logisim**.
+- Backend tests check the 2×2 expected result, four-cycle event schedule, input range, native vector mapping, package contents, and the existing 4×4/tiled model behavior.
+- Logisim Evolution 4.0.0 batch test-vector runner executed the actual `main` circuit with the demo vector and reported **Passed: 1, Failed: 0**.
+- The desktop GUI remains locked, so manual Poke-tool entry and visual pin inspection were not performed. The circuit itself was checked through the supported batch runner.
 
 Run the backend test suite with:
 
@@ -70,6 +73,7 @@ python -m unittest discover -s web -v
 - Added signed 16-bit 4×4 tiled behavioral simulation for 4×4, 8×8, and 12×12 matrices.
 - Added a 2×2 mode with unsigned 4-bit inputs, a 9-bit result, and four parallel dot-product lanes.
 - Added a downloadable Logisim 2×2 package with mapped lane inputs and expected values for manual checking.
+- Added a frontend-to-backend Logisim batch check that runs the actual circuit against the current 2×2 matrices.
 - Added automated tests for the 2×2 example, validation, export package, existing wavefronts, tiling, and overflow.
 - Preserved the upstream circuits, spreadsheets, and license with attribution.
 
