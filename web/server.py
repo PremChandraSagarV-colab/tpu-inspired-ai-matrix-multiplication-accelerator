@@ -277,7 +277,15 @@ def find_clocked_logisim_runner() -> list[str] | None:
     java_env = os.environ.get("TILE_LAB_LOGISIM_JAVA")
     jar_env = os.environ.get("TILE_LAB_LOGISIM_JAR")
     local = ROOT.parent.parent / "logisim-app"
-    java_candidates = [Path(java_env)] if java_env else []
+    java_candidates: list[Path] = []
+    if java_env:
+        configured_java = Path(java_env)
+        if configured_java.is_file():
+            java_candidates.append(configured_java)
+        else:
+            resolved_java = shutil.which(java_env)
+            if resolved_java:
+                java_candidates.append(Path(resolved_java))
     java_candidates.extend((
         local / "temurin-jre-21" / "jdk-21.0.13.1+2-jre" / "bin" / "java.exe",
         Path(shutil.which("java") or "__missing_java__"),
@@ -404,8 +412,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    host = "127.0.0.1"
-    port = 8000
+    host = os.environ.get("HOST", "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
+    port = int(os.environ.get("PORT", "8000"))
     print(f"Tile Lab is ready at http://{host}:{port}")
     print("Press Ctrl+C to stop the local server.")
     with ThreadingHTTPServer((host, port), Handler) as server:

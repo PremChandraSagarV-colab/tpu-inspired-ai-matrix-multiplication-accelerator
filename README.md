@@ -11,6 +11,17 @@ Tile Lab is a local browser workbench connected to a Python backend. In 2×2 mod
 
 The server uses Python's standard library and binds to loopback. Matrix data stays on this machine.
 
+## Deploy the frontend and backend
+
+The browser UI and JSON API are served by the same Python process, so they deploy together at one HTTPS origin. The Render Blueprint in [`render.yaml`](render.yaml) builds a Docker image with Python, Java 21, and the checksum-pinned Logisim Evolution 5.1 runner. This keeps the native clocked circuit verification available after deployment as well as the matrix simulation API.
+
+1. Open [Render's Blueprint dashboard](https://dashboard.render.com/blueprints) and choose **New Blueprint Instance**.
+2. Connect the GitHub repository `PremChandraSagarV-colab/tpu-inspired-ai-matrix-multiplication-accelerator`, select `main`, and review the single free web service named `tile-lab-accelerator`.
+3. Deploy the Blueprint. Render will build the container and provide the public `onrender.com` URL for both the UI and `/api/*` endpoints.
+4. Check `/api/health`; both `ok` and `clockedLogisimAvailable` should be `true`. The **Verify in Logisim** button then uses the hosted Java/Logisim batch runner.
+
+The free Render service is suitable for a demo and sleeps after 15 minutes without traffic; the first request after sleep can take about a minute to wake it. See [Render free service limits](https://render.com/docs/free). The repo must be authorized in the user's Render/GitHub connection before Render can create the service.
+
 ## Clocked 2×2 systolic circuit
 
 [`TPU_2x2_Clocked_Systolic.circ`](TPU_2x2_Clocked_Systolic.circ) contains a PE and a top-level four-PE 2×2 mesh. Each PE has registered A and B forwarding, a multiplier, an accumulator adder/register, a write enable, and a clock. A moves right between columns; B moves down between rows. Each clock edge updates the accumulator and forwards operands for the next PE.

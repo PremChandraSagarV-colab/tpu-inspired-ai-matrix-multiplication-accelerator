@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: tile-lab-accelerator
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./Dockerfile
+    autoDeployTrigger: commit
+    healthCheckPath: /api/health
