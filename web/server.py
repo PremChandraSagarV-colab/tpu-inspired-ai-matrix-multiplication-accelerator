@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+from io import BytesIO
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from zipfile import ZIP_DEFLATED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parent
@@ -134,6 +136,37 @@ def simulate(a: Any, b: Any) -> dict[str, Any]:
     }
 
 
+def logisim_image(values: list[list[int]]) -> str:
+    """Encode a 4x4 signed matrix as a Logisim v2.0 raw 16-bit memory image."""
+    rows = validate_matrix(values, "matrix", TILE)
+    words = [f"{value & (WORD_MODULUS - 1):04X}" for row in rows for value in row]
+    return "v2.0 raw\n" + " ".join(words) + "\n"
+
+
+def logisim_package(a: Any, b: Any) -> bytes:
+    """Build operand RAM images plus the 4x4 instruction sequence from the source workbook."""
+    a = validate_matrix(a, "A", TILE)
+    b = validate_matrix(b, "B", TILE)
+    archive = BytesIO()
+    with ZipFile(archive, "w", ZIP_DEFLATED) as bundle:
+        bundle.writestr("RAM_A.hex", logisim_image(a))
+        bundle.writestr("RAM_B.hex", logisim_image(b))
+        bundle.writestr("INSTRUCTION_RAM.hex", "v2.0 raw\n1000 2000 3000 4000\n")
+        bundle.writestr(
+            "LOAD_IN_LOGISIM.txt",
+            "Tile Lab 4x4 Logisim RAM images\n\n"
+            "These are native Logisim v2.0 raw 16-bit memory images.\n"
+            "Open MMULT_SYSTOLIC.circ and select SYSTOLIC_4X4. For each labeled RAM,\n"
+            "right-click the memory, choose Load Image, and select its matching file:\n"
+            "RAM_A.hex -> RAM_A; RAM_B.hex -> RAM_B; INSTRUCTION_RAM.hex -> INSTRUCTION_RAM.\n\n"
+            "The instruction words are the 4x4 sequence listed by the repository's\n"
+            "INSTRUCTION_RAM_GENERATOR.xlsx. Enable Auto-Tick to run the circuit.\n"
+            "The browser's cycle visualization remains a behavioral model; inspect the\n"
+            "Logisim output memories to verify the gate-level result independently.\n",
+        )
+    return archive.getvalue()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "TileLab/1.0"
 
@@ -151,6 +184,23 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_POST(self) -> None:  # noqa: N802
+        if self.path == "/api/logisim-export":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 2 or length > 16_000:
+                    raise InputError("Request body is empty or too large.")
+                body = json.loads(self.rfile.read(length))
+                payload = logisim_package(body.get("a"), body.get("b"))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", 'attachment; filename="tile-lab-logisim-4x4.zip"')
+                self.send_header("Content-Length", str(len(payload)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(payload)
+            except (InputError, json.JSONDecodeError, AttributeError, TypeError) as exc:
+                self._json(400, {"error": str(exc) or "Invalid matrix input."})
+            return
         if self.path != "/api/simulate":
             return self._json(404, {"error": "Not found"})
         try:

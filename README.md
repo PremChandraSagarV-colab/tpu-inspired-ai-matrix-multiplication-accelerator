@@ -2,7 +2,7 @@
 
 A learning project for matrix multiplication hardware. It combines the original Logisim Evolution circuits with **Tile Lab**, a local web workbench that accepts matrices, runs a 16-bit systolic-array behavioral simulation, and shows every clock cycle and multiply-accumulate operation.
 
-> Tile Lab is a cycle-by-cycle behavioral model of the repository's 4×4 processing-element (PE) datapath. It does not drive Logisim or execute the `.circ` netlist. Use the included Logisim files to inspect the gate-level design. The included circuits require user-provided RAM/instruction data for a complete matrix run.
+> Tile Lab's animation and output table are a cycle-by-cycle behavioral model of the repository's 4×4 processing-element (PE) datapath. It does not drive Logisim's clock or read its output memory. For 4×4 inputs, **Export Logisim RAM images** creates files for the actual operand and instruction memories so you can run the included circuit in Logisim Evolution.
 
 ## Run Tile Lab on Windows
 
@@ -38,7 +38,7 @@ The repository includes both architectures from the original project:
 - [`MMULT_SYSTOLIC.circ`](MMULT_SYSTOLIC.circ): PE, 4×4 PE mesh, controller, RAMs, instruction memory and related circuits.
 - [`MMULT_TILING.circ`](MMULT_TILING.circ): tiled matrix multiplier and controller circuits.
 
-Open a `.circ` file in [Logisim Evolution](https://github.com/logisim-evolution/logisim-evolution/releases). Inside the project, select `MMULT4` to inspect the 4×4 PE mesh, or `SYSTOLIC_4X4` to inspect the surrounding controller and memory system. The circuit files start with empty A/B and instruction RAMs, so load data and instructions before expecting a matrix result.
+Open `MMULT_SYSTOLIC.circ` in [Logisim Evolution](https://github.com/logisim-evolution/logisim-evolution/releases). Select `MMULT4` to inspect the 4×4 PE mesh, or `SYSTOLIC_4X4` to inspect the controller and memories. For a 4×4 web input, click **Export Logisim RAM images**, extract the ZIP, and right-click each of `RAM_A`, `RAM_B`, and `INSTRUCTION_RAM` to choose **Load Image** and load its matching `.hex` file. Then choose **Simulate → Auto-Tick Enabled**. The instruction image contains the source workbook's 4×4 sequence: `1000 2000 3000 4000`.
 
 ![Complete circuit](DOCS/complete_circuit.png)
 

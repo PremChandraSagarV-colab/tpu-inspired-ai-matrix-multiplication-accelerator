@@ -1,6 +1,8 @@
 import unittest
+from io import BytesIO
+from zipfile import ZipFile
 
-from server import InputError, simulate, signed_word
+from server import InputError, logisim_image, logisim_package, simulate, signed_word
 
 
 class SystolicModelTests(unittest.TestCase):
@@ -35,6 +37,21 @@ class SystolicModelTests(unittest.TestCase):
             simulate([[1] * 4 for _ in range(4)], [[1] * 3 for _ in range(4)])
         with self.assertRaises(InputError):
             simulate([[32768] * 4 for _ in range(4)], [[1] * 4 for _ in range(4)])
+
+    def test_logisim_export_encodes_signed_words_and_program(self):
+        a = [[-1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]
+        b = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+        self.assertEqual(
+            logisim_image(a),
+            "v2.0 raw\nFFFF 0002 0003 0004 0005 0006 0007 0008 0009 000A 000B 000C 000D 000E 000F 0010\n",
+        )
+        with ZipFile(BytesIO(logisim_package(a, b))) as bundle:
+            self.assertEqual(bundle.namelist(), ["RAM_A.hex", "RAM_B.hex", "INSTRUCTION_RAM.hex", "LOAD_IN_LOGISIM.txt"])
+            self.assertEqual(bundle.read("RAM_A.hex").decode(), logisim_image(a))
+            self.assertEqual(bundle.read("INSTRUCTION_RAM.hex").decode(), "v2.0 raw\n1000 2000 3000 4000\n")
+            self.assertIn(b"Load Image", bundle.read("LOAD_IN_LOGISIM.txt"))
+        with self.assertRaises(InputError):
+            logisim_image([[0] * 3 for _ in range(4)])
 
 
 if __name__ == "__main__":
