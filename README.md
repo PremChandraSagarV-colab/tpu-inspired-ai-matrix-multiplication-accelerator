@@ -1,229 +1,93 @@
-# TPU-Inspired AI Matrix Multiplication Accelerator
+# TPU-Inspired Matrix Multiplier
 
-A digital hardware implementation of optimized matrix multiplication architectures developed in [Logisim Evolution](https://github.com/logisim-evolution/). Created as a freshman Computer Science project, this work explores hardware acceleration techniques used in modern AI processors through **matrix tiling** and **TPU-inspired systolic arrays**.
+A learning project for matrix multiplication hardware. It combines the original Logisim Evolution circuits with **Tile Lab**, a local web workbench that accepts matrices, runs a 16-bit systolic-array behavioral simulation, and shows every clock cycle and multiply-accumulate operation.
 
-The project demonstrates how architectural optimizations can improve matrix multiplication performance while introducing the principles behind modern AI hardware accelerators.
+> Tile Lab is a cycle-by-cycle behavioral model of the repository's 4×4 processing-element (PE) datapath. It does not drive Logisim or execute the `.circ` netlist. Use the included Logisim files to inspect the gate-level design. The included circuits require user-provided RAM/instruction data for a complete matrix run.
 
----
+## Run Tile Lab on Windows
 
-## Features
+1. Install Python 3.10 or newer if it is not already installed.
+2. Double-click [`start_tile_lab.cmd`](start_tile_lab.cmd), or run these commands from this folder:
 
-- Matrix multiplication implemented completely in digital logic
-- Tiled matrix multiplication architecture
-- TPU-inspired systolic array architecture
-- Instruction RAM driven execution
-- RAM-based matrix storage
-- Automated matrix encoding using Excel tools
-- Instruction generation for configurable memory locations
+   ```powershell
+   python web/server.py
+   ```
 
----
+3. Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
+4. Edit matrices A and B, choose 4×4, 8×8, or 12×12, then choose **Run simulation**. Use the cycle slider, arrows, or Play to inspect the wavefront.
 
-## Architectures
+The server uses only Python's standard library. It listens on the local loopback interface and sends no matrix data to a remote service.
 
-### 1. Tiled Matrix Multiplier
+## What Tile Lab shows
 
-Implements matrix multiplication using **tiling**, allowing larger matrices to be broken into smaller blocks that are processed independently. This improves locality of computation and models optimization techniques used in high-performance computing.
+- **Inputs:** editable signed 16-bit matrix values.
+- **4×4 systolic tile:** sixteen PE cells, each performing a multiply-accumulate (MAC).
+- **Clock trace:** staggered operands meet at each PE at local cycle `k + row + column`.
+- **Tiled runs:** 8×8 and 12×12 matrices are split into 4×4 blocks. Each output block runs once for each reduction block.
+- **Output memory:** the computed C matrix.
+- **Word behavior:** products are accumulated with signed 16-bit two's-complement wrap, matching the datapath register width.
 
-**Circuit**
+The web model uses row-major tile order. For a matrix side of `N`, the operation performs `N³` MACs. One 4×4 tile needs 10 cycles (fill, compute, drain). For larger sizes, a tile run is repeated for each output and reduction tile.
 
-```
-MMULT_TILING.circ
-```
+## Original Logisim Evolution circuits
 
----
+The repository includes both architectures from the original project:
 
-### 2. TPU-Inspired Systolic Matrix Multiplier
+- [`MMULT_SYSTOLIC.circ`](MMULT_SYSTOLIC.circ): PE, 4×4 PE mesh, controller, RAMs, instruction memory and related circuits.
+- [`MMULT_TILING.circ`](MMULT_TILING.circ): tiled matrix multiplier and controller circuits.
 
-Implements a **systolic array** architecture similar to those found in Tensor Processing Units (TPUs). Processing elements pass data rhythmically through the array, enabling highly parallel matrix multiplication with improved throughput.
+Open a `.circ` file in [Logisim Evolution](https://github.com/logisim-evolution/logisim-evolution/releases). Inside the project, select `MMULT4` to inspect the 4×4 PE mesh, or `SYSTOLIC_4X4` to inspect the surrounding controller and memory system. The circuit files start with empty A/B and instruction RAMs, so load data and instructions before expecting a matrix result.
 
-**Circuit**
+![Complete circuit](DOCS/complete_circuit.png)
 
-```
-MMULT_SYSTOLIC.circ
-```
+![Processing element](DOCS/PE.png)
 
----
+![Systolic array](DOCS/systolic.png)
 
-# Screenshots
+![Example output RAM](DOCS/output.png)
 
-## Complete Circuit
+## Project layout
 
-The complete architecture of the matrix multiplication accelerator, including the controller, instruction memory, RAM modules, and computation units.
-
-
-
-## Processing Element (PE)
-
-The fundamental computation unit responsible for performing the multiply-accumulate (MAC) operation inside the systolic array.
-
-
-
-
-
-## TPU-Inspired Systolic Array
-
-The complete systolic array consisting of interconnected Processing Elements (PEs) that perform matrix multiplication in parallel.
-
-
-
-
-## Output
-
-Example output showing the resulting matrix stored in **Matrix C RAM** after execution.
-
-
----
-
-## Project Structure
-
-```
-.
-├── MMULT_TILING.circ
-├── MMULT_SYSTOLIC.circ
-│
-├── DOCS/
-│   ├── complete_circuit.png
-│   ├── PE.png
-│   ├── systolic.png
-│   └── output.png
-│
-├── EXCEL_SHEETS/
-│   ├── MATRIX_CONVERTER.xlsx
-│   └── INSTRUCTION_RAM_GENERATOR.xlsx
-│
-└── README.md
+```text
+web/
+  index.html          Local interactive interface
+  server.py           HTTP API and cycle-by-cycle systolic model
+  test_server.py      Model and API validation tests
+docs/
+  architecture.md     Datapath, cycle schedule, and model details
+MMULT_SYSTOLIC.circ   Original systolic Logisim project
+MMULT_TILING.circ     Original tiled Logisim project
+EXCEL_SHEETS/         Original matrix and instruction tools
+DOCS/                 Original project circuit screenshots
+start_tile_lab.cmd    Windows launcher
 ```
 
----
+## Test the model
 
-# Requirements
-
-- [Logisim Evolution](https://github.com/logisim-evolution/)
-- Microsoft Excel (or compatible spreadsheet software)
-
----
-
-# Getting Started
-
-## 1. Install Logisim Evolution
-
-Install [Logisim Evolution](https://github.com/logisim-evolution/) on your computer.
-
-## 2. Clone the Repository
-
-```bash
-git clone https://github.com/<your-username>/tpu-inspired-ai-matrix-accelerator.git
+```powershell
+python -m unittest discover -s web -v
 ```
 
-Open either circuit in Logisim Evolution.
+Tests check the known 4×4 product, wavefront activity and cycle count, 8×8/12×12 tiled results, signed overflow behavior, and input validation.
 
----
+## Manual Logisim workflow
 
-# How to Use
+1. Open `EXCEL_SHEETS/MATRIX_CONVERTER.xlsx` to prepare matrix words.
+2. Load the generated values into the A and B RAMs in Logisim.
+3. Use `EXCEL_SHEETS/INSTRUCTION_RAM_GENERATOR.xlsx` to prepare instruction words for the circuit's instruction RAM.
+4. Enable **Simulate → Ticks Enabled** and **Simulate → Auto-Tick Enabled**.
+5. Inspect the output RAM after the instruction sequence completes.
 
-### Step 1 — Prepare Input Matrices
+The spreadsheets remain useful for exploring the original circuit. Tile Lab offers a simpler way to enter inputs and watch the 4×4 MAC wavefront.
 
-Open:
+## Improvements in this fork
 
-```
-EXCEL_SHEETS/MATRIX_CONVERTER.xlsx
-```
+- Added a local web workbench with editable matrix inputs and a Python simulation API.
+- Added a cycle-by-cycle view of all 16 PEs, MAC activity, and the output matrix.
+- Added 4×4, 8×8, and 12×12 tiled behavioral runs with explicit 16-bit accumulator semantics.
+- Added automated verification for known products, tiled results, overflow, and invalid inputs.
+- Reworked the README and added an architecture guide and one-click Windows launcher.
 
-Enter the matrices you wish to multiply.
+## Provenance and license
 
-The spreadsheet automatically converts the matrices into the RAM format required by the Logisim circuits.
-
----
-
-### Step 2 — Load Matrix Data
-
-Copy the generated values from the spreadsheet and paste them into the corresponding Matrix RAMs within the circuit.
-
----
-
-### Step 3 — Generate Instructions
-
-Open:
-
-```
-EXCEL_SHEETS/INSTRUCTION_RAM_GENERATOR.xlsx
-```
-
-Provide:
-
-- Base address of Matrix A
-- Base address of Matrix B
-- Base address where Matrix C will be stored
-
-The spreadsheet automatically generates the Instruction RAM contents.
-
----
-
-### Step 4 — Load Instruction RAM
-
-Copy the generated instructions into the Instruction RAM (IR) inside the Logisim circuit.
-
----
-
-### Step 5 — Execute
-
-Enable:
-
-```
-Simulate
-→ Ticks Enabled
-
-and
-
-Simulate
-→ Auto Tick Enabled
-```
-
-(or enable Auto Tick Frequency)
-
-The processor will execute the instructions automatically.
-
----
-
-### Step 6 — View Results
-
-The resulting matrix can be observed in **Matrix C RAM** after execution completes.
-
----
-
-# Educational Concepts Demonstrated
-
-- Matrix multiplication hardware
-- Digital system design
-- Computer architecture
-- Processing elements
-- Systolic arrays
-- Memory addressing
-- Instruction-driven execution
-- Hardware acceleration
-- AI accelerator fundamentals
-
----
-
-
-# Future Improvements
-
-- Support for arbitrary matrix dimensions
-- Larger systolic arrays
-- Pipeline optimization
-- Cache-aware memory architecture
-
-# License
-
-This project is licensed under the **MIT License**. 
-
-
----
-
-# Author
-
-**Hassaan Khan**
-
-Computer Science Student at IBA Karachi
-
-
+This working fork is [PremChandraSagarV-colab/tpu-inspired-ai-matrix-multiplication-accelerator](https://github.com/PremChandraSagarV-colab/tpu-inspired-ai-matrix-multiplication-accelerator). The Logisim circuits and spreadsheets originated in [h-kxn/tpu-inspired-ai-matrix-multiplication-accelerator](https://github.com/h-kxn/tpu-inspired-ai-matrix-multiplication-accelerator). Existing project content is licensed under the MIT License in [`LICENSE`](LICENSE).
