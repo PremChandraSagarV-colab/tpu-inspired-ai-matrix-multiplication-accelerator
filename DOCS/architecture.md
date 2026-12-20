@@ -1,71 +1,49 @@
 # Architecture and simulation notes
 
-## Hardware represented by Tile Lab
+## Verified 2×2 hardware
 
-The original Logisim systolic project includes a `PE` circuit with 16-bit A and B operands, a 16-bit multiplier, a 16-bit adder, operand registers, an accumulator register, and a write-enable input. The `MMULT4` circuit instantiates sixteen PEs in a 4×4 mesh. The `SYSTOLIC_4X4` circuit wraps that compute core in a clocked controller and memory system.
+`TPU_2x2_Clocked_Systolic.circ` is a standalone Logisim project with two circuits: `TileLab_PE` and `SYSTOLIC2X2_CLOCKED`. The top level contains four copies of the PE logic flattened into one drawing, which makes every external test pin explicit and avoids ambiguous subcircuit pin mapping.
 
-Tile Lab represents the compute datapath and the dataflow schedule. It does not load or control the Logisim GUI, and it is not a gate-level `.circ` interpreter. It uses the same array size and word width, then makes the PE activity explicit in the browser.
-
-## Dataflow and cycle schedule
-
-For output cell `C[i,j]`, matrix multiplication is:
+Each PE has 16-bit A and B forwarding registers, a 16-bit multiplier, a 16-bit adder, a 16-bit accumulator register, a write-enable input, and a clock input. The A forwarding output connects to the PE immediately to its right. The B forwarding output connects to the PE directly below. C11, C12, C21, and C22 expose the four accumulator values. Tile Lab accepts unsigned 4-bit matrix values (0–15); the circuit's PE datapath and outputs are 16-bit. A 2×2 product is at most 450, within the datapath range.
 
 ```text
-C[i,j] = sum(A[i,k] × B[k,j]) for k = 0 … N−1
+A1 ──▶ [PE11] ──A──▶ [PE12]       B1 ↓       B2 ↓
+          │                 │     [PE21] ──A──▶ [PE22]
+          B                 B        │             │
+          ▼                 ▼       C21           C22
+         [PE21]            C12
+          │
+         C11
 ```
 
-Operands travel through a two-dimensional array. A value from row `i` is skewed by its row/column position, while a B value moves down its column. In a 4×4 tile, PE `(i,j)` consumes reduction term `k` at local cycle:
+Conceptually, A advances right and B advances down; each PE's own accumulator retains its partial sum. Every rising clock edge updates both forwarding registers and the accumulator when WE is high. The top-level test vector drives the four per-PE clocks together and asserts write-enable for all four lanes.
 
-```text
-cycle = k + i + j
-```
+For output `C[i,j]`, reduction term `k` reaches PE `(i,j)` at cycle `k+i+j`. With matrices `A=[[1,2],[3,4]]` and `B=[[5,6],[7,8]]`, injection is skewed as follows:
 
-This schedule gives the familiar wavefront: one PE is active in the first cycle, activity grows toward the middle, then drains. A 4×4 tile takes `3 × 4 − 2 = 10` cycles and performs 64 MACs.
+| Beat | A1 | A2 | B1 | B2 | Products completed |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 0 | A11 | 0 | B11 | 0 | C11 term 0 |
+| 1 | A12 | A21 | B21 | B12 | C11 term 1; C12/C21 term 0 |
+| 2 | 0 | A22 | 0 | B22 | C12/C21 term 1; C22 term 0 |
+| 3 | 0 | 0 | 0 | 0 | C22 term 1; drain |
 
-Each MAC updates the PE accumulator:
+The native vector alternates a low phase and rising edge for each beat. It checks intermediate outputs and the final `[[19,22],[43,50]]`. Eight of eight rows pass in Logisim Evolution 5.1. The browser button generates the same sequence for the current inputs and executes the actual circuit in batch mode.
 
-```text
-accumulator = signed16(accumulator + A[i,k] × B[k,j])
-```
+## Frontend and backend
 
-`signed16` retains the low 16 bits and interprets the result as two's-complement. The web UI reports when values could overflow this accumulator.
+- `web/index.html` renders matrix inputs, cycles, active PEs, MAC counters, and output matrix.
+- `POST /api/simulate` validates input and returns the result plus a cycle event timeline. Events include PE row/column, operands, product, accumulator, and destination cell.
+- `POST /api/logisim-verify` creates sequential `<set>/<seq>` test rows, invokes the 5.1 batch runner on the clocked `.circ`, and reports pass/fail to the browser.
+- `POST /api/logisim-export` packages the 2×2 `.circ` and generated vector, or exports the original 4×4 RAM images.
 
-## Larger matrices
+The Python model supplies the animation and reference result. Logisim's test-vector runner independently executes the gate-level 2×2 circuit; the frontend does not drive the Logisim GUI or scrape its pins.
 
-The web backend exposes 4×4, 8×8, and 12×12 inputs. A 4×4 PE tile processes output tiles in row-major order. For every output tile, it walks through the reduction tiles and adds each tile's partial products to the output accumulator.
+## Larger matrices and original designs
 
-| Matrix | Tile grid | Tile runs | MAC operations | Modeled clock cycles |
-| --- | ---: | ---: | ---: | ---: |
-| 4×4 | 1×1 | 1 | 64 | 10 |
-| 8×8 | 2×2 | 8 | 512 | 80 |
-| 12×12 | 3×3 | 27 | 1,728 | 270 |
+The 4×4, 8×8, and 12×12 web modes are software models. The backend reuses a 4×4 schedule tile across output and reduction tiles. It does not claim that these larger operations are executed by the new clocked 2×2 `.circ` or by the original controller.
 
-The larger-matrix schedule is a clear, serial tile-reuse model. It does not claim to match the instruction controller's exact cycle count for the original tiled Logisim circuit.
+The upstream `MMULT_SYSTOLIC.circ` and `MMULT_TILING.circ` projects remain intact. They include a 4×4 PE mesh, controller, memories, and tiled-design circuits. Their presence is separate from the verified 2×2 circuit; no claim is made that the browser uploads matrices into those memories or reads result RAM from the GUI.
 
-## Backend interface
+## Number formats
 
-The local Python server exposes:
-
-- `GET /api/health` — simulator status, supported matrix sizes, and tile size.
-- `POST /api/simulate` — JSON object with square integer matrices `a` and `b`.
-- `POST /api/logisim-verify` — generates a native test vector for the 2×2 inputs and invokes Logisim Evolution's batch test-vector runner against `TPU_2x2_Parallel_MAC_Baseline.circ`.
-- `POST /api/logisim-export` — packages a 2×2 circuit/test-vector bundle or the existing 4×4 RAM images.
-
-The response includes the C matrix, one event list per modeled clock cycle, active PE coordinates, operand values, product, accumulator value, tile coordinates, and aggregate MAC/cycle counts. Invalid dimensions or out-of-range/non-integer values return HTTP 400 with a readable error.
-
-For 2×2 mode, the 16 operand pins are unsigned 4-bit (0–15). A zero-extender widens each operand to the 9-bit multiplier inputs; each of the four 9-bit output lanes computes a two-term dot product, with a maximum result of 450. The browser schedule is a model; `logisim-verify` independently executes the combinational Logisim circuit against a generated vector and returns its pass/fail report. It does not claim that the circuit is the clocked systolic implementation shown by the schedule.
-
-Example request:
-
-```json
-{
-  "a": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
-  "b": [[2, 0, 0, 0], [0, 3, 0, 0], [0, 0, 4, 0], [0, 0, 0, 5]]
-}
-```
-
-## Original Logisim memory flow
-
-The Logisim top-level circuit has separate matrix A, matrix B, output, answer, and instruction memories. RAM state is stored separately from the `.circ` XML. For 4×4 operands, the **Export Logisim RAM images** button asks the backend for a ZIP containing 16-bit Logisim `v2.0 raw` images for A and B plus the four base instructions `1000 2000 3000 4000` from `INSTRUCTION_RAM_GENERATOR.xlsx`. Load each image into its matching memory (`RAM_A`, `RAM_B`, `INSTRUCTION_RAM`) using Logisim's **Load Image** menu, then enable Auto-Tick.
-
-This transfers the entered operands into the circuit's actual RAM blocks. The browser cycle animation, MAC counts, and Matrix C remain the Python behavioral model; the app does not drive the external Logisim clock or retrieve the circuit's output RAM. Gate-level parity therefore requires checking Logisim's output memories manually. RAM export currently supports 4×4 only; larger web sizes use modeled tiling and have no generated Logisim instruction stream.
+The 2×2 frontend validates unsigned 4-bit values, while PE registers, multiplier, adder, and output pins are 16-bit. A 4-bit product is at most 225; two products total at most 450. The backend reports a 16-bit circuit result width for this mode. Larger behavioral modes use signed 16-bit values and model two's-complement accumulator wrap.

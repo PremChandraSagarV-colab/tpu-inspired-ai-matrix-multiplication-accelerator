@@ -1,81 +1,78 @@
 # TPU-Inspired Matrix Multiplier and Tile Lab
 
-Tile Lab is a local browser workbench for matrix multiplication. It sends matrix values to a Python backend, shows per-cycle processing-element activity, and reports the result. The repository also includes the original 4×4 Logisim projects and a separate 2×2 Logisim parallel-MAC baseline.
+Tile Lab is a local browser workbench connected to a Python backend. In 2×2 mode, entered matrix values drive a native test vector for a real clocked Logisim systolic mesh. The frontend also animates the corresponding wavefront and reports the result. The repository preserves the original 4×4 Logisim projects and includes 4×4, 8×8, and 12×12 behavioral models.
 
 ## Run Tile Lab on Windows
 
 1. Install Python 3.10 or newer.
 2. Double-click `start_tile_lab.cmd`, or run `python web/server.py` in this folder.
 3. Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
-4. Choose 2×2 for the supplied demo, edit matrices A and B, and select **Run simulation**. The backend returns the output matrix and a four-cycle explanatory wavefront trace. The 4×4, 8×8, and 12×12 behavioral modes remain available.
+4. Choose 2×2, enter unsigned values 0–15 in A and B, and select **Run simulation**. The backend returns C and its four-cycle PE schedule. Use **Verify in Logisim** to run the selected matrices through the actual clocked circuit.
 
 The server uses Python's standard library and binds to loopback. Matrix data stays on this machine.
 
-## 2×2 Logisim circuit
+## Clocked 2×2 systolic circuit
 
-[`TPU_2x2_Parallel_MAC_Baseline.circ`](TPU_2x2_Parallel_MAC_Baseline.circ) is a **combinational 2×2 matrix-multiplication datapath** built from four parallel dot-product lanes. Each lane has two 9-bit multipliers feeding one 9-bit adder:
+[`TPU_2x2_Clocked_Systolic.circ`](TPU_2x2_Clocked_Systolic.circ) contains a PE and a top-level four-PE 2×2 mesh. Each PE has registered A and B forwarding, a multiplier, an accumulator adder/register, a write enable, and a clock. A moves right between columns; B moves down between rows. Each clock edge updates the accumulator and forwards operands for the next PE.
 
-```text
-Cij = Ai1 × B1j + Ai2 × B2j
-```
+The mesh top level exposes A1 and A2 injection pins at the left edge, B1 and B2 at the top edge, per-PE WE/CLK pins, and C11/C12/C21/C22 outputs. Tile Lab restricts the injection values to unsigned 4-bit values 0–15; the PE datapath and output ports are 16-bit. A maximum 2×2 dot product is 450, so all supported inputs fit without accumulator overflow.
 
-All four outputs are computed in parallel. The lane operand pins are unsigned 4-bit ports (0–15); zero-extenders widen them to the 9-bit multiplier inputs. Each output is 9 bits wide, and the maximum output is 450.
-
-The 2×2 browser trace is a backend schedule model; the downloadable Logisim circuit is a combinational baseline, not a clocked systolic accelerator. **Verify in Logisim** sends the current values to the Python backend, which builds a native Logisim test vector, runs the actual `.circ` with Logisim Evolution's batch test-vector runner, and displays pass/fail. It compares the circuit's four outputs with expected values in that vector. It does not perform GUI pin poking or read output-pin values back into the browser.
-
-### Run the sample in Logisim
-
-1. Install Logisim Evolution 4.0.0 or a compatible newer release.
-2. Open `TPU_2x2_Parallel_MAC_Baseline.circ`.
-3. Use the Poke tool to enter the four lane operands from `lane_values.csv` on pins with matching labels.
-4. Read each decimal output and compare with the expected value. You can also use **Verify in Logisim** in Tile Lab to run the same check automatically.
-
-The sample inputs are:
+For A = `[[1, 2], [3, 4]]` and B = `[[5, 6], [7, 8]]`, the backend creates an eight-row sequential Logisim vector. It skews row 2 and column 2 by one input beat, alternates low and rising clock phases, drains the wavefront, and checks all four outputs:
 
 ```text
-A = [[1, 2], [3, 4]]
-B = [[5, 6], [7, 8]]
 C = [[19, 22], [43, 50]]
 ```
 
-In Tile Lab, **Export Logisim package** creates a ZIP with the `.circ`, matrix values, and mapped lane values for the current 2×2 inputs. It exports a manual test setup; it does not launch or control Logisim.
+**Verify in Logisim** runs the current matrices through Logisim Evolution 5.1's sequential test-vector runner. All eight vector rows must pass. This checks the actual `.circ` and its clocked forwarding and accumulation, rather than only comparing a browser formula with an expected answer.
 
-For the batch verification button, Tile Lab searches for Logisim Evolution in `../logisim-app/logisim-evolution/logisim-evolution.exe` and on `PATH`. To point at another installation, set `TILE_LAB_LOGISIM_EXE` to the executable path before starting `web/server.py`.
+### Run the circuit manually
 
-### Full systolic accelerator status
+Install Java 21 and Logisim Evolution 5.1, then open the `.circ` file. The repository includes [`clocked_2x2_test_vector.txt`](clocked_2x2_test_vector.txt), which passes all eight sequential rows for the sample matrices. From the project folder, run:
 
-The 2×2 file has no operand/partial-sum register chain, FSM, RAM/ROM loading, instruction decode, automatic START, or DONE control. Those blocks are needed for a clocked systolic accelerator and are not claimed as implemented. The original upstream repository's 4×4 project remains included separately.
+```powershell
+java -jar logisim-evolution-5.1.0-all.jar --test-vector SYSTOLIC2X2_CLOCKED clocked_2x2_test_vector.txt TPU_2x2_Clocked_Systolic.circ
+```
 
-## Original Logisim projects
+The server searches for a compatible Java/JAR pair in `../logisim-app`. For a different installation, set `TILE_LAB_LOGISIM_JAVA` and `TILE_LAB_LOGISIM_JAR` before launching `web/server.py`. Logisim Evolution 4.0's test-vector parser does not support the sequential `<set>/<seq>` rows used by this circuit.
 
-- [`MMULT_SYSTOLIC.circ`](MMULT_SYSTOLIC.circ): original PE, 4×4 PE mesh, controller, memories, and related circuits.
-- [`MMULT_TILING.circ`](MMULT_TILING.circ): original tiled matrix multiplier and controller circuits.
-- `EXCEL_SHEETS/`: original matrix converter and instruction tools.
+**Export Logisim package** creates a ZIP containing the clocked circuit, entered matrix values, generated sequential vector, and run instructions. For 4×4, it still exports the original RAM images and instruction file.
 
-Open `MMULT_SYSTOLIC.circ` in Logisim Evolution and select `MMULT4` or `SYSTOLIC_4X4` to inspect the original circuits. Tile Lab's 4×4/8×8/12×12 runs are behavioral models. The existing 4×4 RAM export supplies memory image files; it does not establish that the hardware program produces the browser output.
+## Frontend and backend path
 
-## Verification status
+1. `web/index.html` collects and validates matrix entries in the browser.
+2. `POST /api/simulate` sends A and B to `web/server.py`. The backend validates dimensions and ranges, computes C, and returns per-cycle PE events (operands, product, accumulator, PE coordinate, and output cell).
+3. The browser animates those events, updates the cycle scrubber and MAC counters, and renders C.
+4. `POST /api/logisim-verify` creates the skewed 2×2 sequential vector from the current matrices, starts the Logisim batch runner on `TPU_2x2_Clocked_Systolic.circ`, and reports whether all eight rows pass.
+5. `POST /api/logisim-export` packages the clocked 2×2 circuit and vector, or the original 4×4 RAM images.
 
-- Backend tests check the 2×2 expected result, four-cycle event schedule, input range, native vector mapping, package contents, and the existing 4×4/tiled model behavior.
-- Logisim Evolution 4.0.0 batch test-vector runner executed the actual `main` circuit with the demo vector and reported **Passed: 1, Failed: 0**.
-- The desktop GUI remains locked, so manual Poke-tool entry and visual pin inspection were not performed. The circuit itself was checked through the supported batch runner.
+The 2×2 backend schedule and the circuit use the same systolic relation: PE `(i,j)` consumes reduction term `k` on cycle `k+i+j`. The actual native verification is independent of the JavaScript animation.
 
-Run the backend test suite with:
+## Larger models and original projects
+
+The 4×4, 8×8, and 12×12 web modes are Python behavioral models. They reuse a 4×4 schedule tile and do not claim that their larger matrices are driven through Logisim. The upstream project files remain available:
+
+- [`MMULT_SYSTOLIC.circ`](MMULT_SYSTOLIC.circ): original PE, 4×4 PE mesh, controller, and memory circuits.
+- [`MMULT_TILING.circ`](MMULT_TILING.circ): original tiled multiplier and controller circuits.
+- `EXCEL_SHEETS/`: matrix converter and instruction tools.
+
+## Verification
+
+Run the backend tests with:
 
 ```powershell
 python -m unittest discover -s web -v
 ```
 
-## Changes in this fork
+The suite checks input handling, cycle schedules, export contents, 4×4/tiled behavioral results, and (when Java 21 and Logisim 5.1 are available) the actual clocked 2×2 circuit against both the sample and maximum 4-bit inputs.
 
-- Added Tile Lab, a local frontend connected to a Python HTTP backend.
-- Added editable matrix inputs, playback controls, per-cycle PE activity, MAC counts, and output matrices.
-- Added signed 16-bit 4×4 tiled behavioral simulation for 4×4, 8×8, and 12×12 matrices.
-- Added a 2×2 mode with unsigned 4-bit inputs, a 9-bit result, and four parallel dot-product lanes.
-- Added a downloadable Logisim 2×2 package with mapped lane inputs and expected values for manual checking.
-- Added a frontend-to-backend Logisim batch check that runs the actual circuit against the current 2×2 matrices.
-- Added automated tests for the 2×2 example, validation, export package, existing wavefronts, tiling, and overflow.
-- Preserved the upstream circuits, spreadsheets, and license with attribution.
+## What this fork adds
+
+- A polished local matrix-entry and cycle-inspection frontend with an HTTP backend.
+- A four-PE registered 2×2 systolic Logisim circuit with horizontal A forwarding and vertical B forwarding.
+- A native sequential test-vector generator and live Logisim verification from the current browser inputs.
+- A portable Logisim export bundle for the 2×2 circuit and matrix values.
+- 4×4, 8×8, and 12×12 Python tile-reuse models, preserving the original project spreadsheets and Logisim files.
+- Documentation for the circuit datapath, bit widths, wavefront timing, backend route, tests, and the boundary between verified 2×2 hardware and larger behavioral models.
 
 ## Provenance and license
 

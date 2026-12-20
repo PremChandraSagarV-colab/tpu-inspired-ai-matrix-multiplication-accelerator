@@ -2,47 +2,42 @@
 
 ## One-minute explanation
 
-Matrix multiplication computes each output as a dot product: `C[i,j] = Σ A[i,k] × B[k,j]`. In this demo, A and B are 2×2 matrices. The browser sends entered values to the local Python backend, which validates the 4-bit unsigned inputs, calculates the output and returns a cycle schedule for four processing elements. With A = `[[1,2],[3,4]]` and B = `[[5,6],[7,8]]`, the output is `[[19,22],[43,50]]`.
+This fork has a local browser frontend, a Python backend, and a verified clocked Logisim circuit. For a 2×2 input, the browser sends matrices A and B to Python. The backend validates unsigned values 0–15, computes C, and returns the four-cycle processing-element schedule. **Verify in Logisim** builds a native sequential vector and runs the actual four-PE circuit through Logisim Evolution 5.1.
 
-The downloaded Logisim circuit has four combinational dot-product lanes. Each lane contains two 9-bit multipliers and one 9-bit adder. The lane outputs are `C11=1×5+2×7=19`, `C12=1×6+2×8=22`, `C21=3×5+4×7=43`, and `C22=3×6+4×8=50`.
+A enters from the left and shifts right through registered PE outputs. B enters from the top and shifts down. Each PE multiplies its current A and B operands, adds the product to its accumulator on a rising clock edge, and forwards operands for the next cycle. Row 2 and column 2 are skewed by one beat so matching reduction terms arrive together. With A=`[[1,2],[3,4]]` and B=`[[5,6],[7,8]]`, the result is C=`[[19,22],[43,50]]`.
 
 ## Datapath and widths
 
-- A and B entries are unsigned 4-bit values, so each input is 0–15.
-- Each 4-bit lane input passes through a zero-extender before reaching a 9-bit multiplier input.
-- One product is at most `15×15 = 225`, which needs 8 unsigned bits.
-- A two-product sum is at most `225+225 = 450`, which fits in 9 unsigned bits (range 0–511).
-- Each of four output lanes computes one result independently and in parallel.
-
-The circuit repeats operand values on labeled input pins to keep each lane easy to inspect. For example, the C11 lane uses `C11_A11`, `C11_B11`, `C11_A12`, and `C11_B21`.
-
-## What the four-cycle browser trace means
-
-The browser backend builds a systolic-style wavefront model for explanatory purposes. PE `(i,j)` consumes reduction term `k` at local cycle `k+i+j`. For a 2×2 array the active MAC counts by cycle are `1, 3, 3, 1`, totaling eight products. This schedule shows how skew can align matching A and B terms.
-
-The supplied Logisim `.circ` is a **combinational baseline**. It has no clocked operand forwarding, accumulator registers, controller/FSM, RAM, instruction decoder, or START/DONE interface. Its outputs are mathematically the same, but its internal timing is not the browser schedule. The current browser does not drive or read Logisim.
+- The browser accepts unsigned 4-bit matrix values: 0–15.
+- PE A/B forwarding registers, multiplier, adder, and accumulator are 16-bit.
+- One product is at most `15×15=225`; a two-term output is at most 450.
+- Four PEs calculate C11, C12, C21, and C22 in parallel, with row and column wavefront delays.
+- `WE11`, `WE12`, `WE21`, and `WE22` enable the accumulators. `CLK11`, `CLK12`, `CLK21`, and `CLK22` clock each PE; the generated test vector drives them in phase.
 
 ## Backend path
 
-1. The browser reads the editable matrices and POSTs JSON to `/api/simulate`.
-2. The Python server checks matrix dimensions and enforces the 0–15 input range in 2×2 mode.
-3. The server computes C and emits the event list for each modeled cycle, including PE location, operands, product, accumulator, and output cell.
-4. The browser uses that response for the result table, PE highlights, counters, playback, and trace.
-5. `/api/logisim-verify` creates a native test vector, runs Logisim Evolution batch mode on the actual `.circ`, and returns the pass/fail report to the browser.
-6. `/api/logisim-export` packages the baseline `.circ` with matrix values and lane-by-lane expected inputs for manual inspection in Logisim.
+1. The browser POSTs matrices to `/api/simulate`.
+2. `web/server.py` validates dimensions and value ranges, computes C, and returns one PE event list per modeled cycle.
+3. The browser animates active PEs, product and accumulator values, cycle count, and the final matrix.
+4. `/api/logisim-verify` builds a four-beat systolic input sequence. Each beat is bracketed by a low clock phase and a rising edge. It calls Logisim 5.1 on `TPU_2x2_Clocked_Systolic.circ` and checks all eight vector rows.
+5. `/api/logisim-export` packages the clocked circuit, matrix inputs, vector, and run instructions.
 
-## Tests and evidence
+The browser animation is driven by the Python schedule. The Logisim batch check separately executes the actual circuit and checks its sequential outputs.
 
-The Python suite covers the sample result, cycle event counts, input validation, native vector mapping, package contents, and 4×4/tiled behavioral modes. Logisim Evolution 4.0.0 batch test-vector mode evaluated the actual `.circ` and reported `Passed: 1, Failed: 0`. The GUI remains locked, so manual Poke-tool entry and visual pin inspection have not been done.
+## Larger matrices and fork scope
+
+The 4×4, 8×8, and 12×12 browser modes use a Python tile-reuse model. The repository also preserves the original 4×4 Logisim projects and spreadsheets. This fork does not claim that larger browser matrices execute on the new 2×2 circuit, nor that the UI controls the original Logisim RAM/controller GUI.
+
+## Tests
+
+Run `python -m unittest discover -s web -v`. Tests cover input validation, result math, event schedules, the exported circuit/vector, larger behavioral modes, and actual Logisim execution when Java 21 and Logisim 5.1 are configured. The sample and maximum 4-bit matrix cases each pass all eight sequential rows.
 
 ## Likely questions
 
-**Why use four lanes?** Each output cell is an independent dot product, so four lanes can compute the four C cells at the same time.
+**Why are inputs skewed?** A and B travel through different numbers of registers before meeting at PE `(i,j)`. Delaying row 2 and column 2 aligns `A[i,k]` with `B[k,j]` on cycle `k+i+j`.
 
-**Why 9-bit outputs?** The maximum sum for two 4-bit unsigned products is 450, which is larger than 8-bit capacity (255) but smaller than 9-bit capacity (511).
+**What does each PE store?** It keeps the partial sum in a 16-bit accumulator and registers forwarded A/B values for neighboring PEs.
 
-**Is this already a complete systolic accelerator?** No. The Logisim file is a combinational parallel-MAC baseline. A complete systolic implementation still needs registered A/B forwarding, partial-sum registers, a sequencer, and input/output storage.
+**How does the verification button work?** Python writes a native Logisim sequential test-vector file for the current matrices, starts Logisim Evolution 5.1 in batch mode, and reads the pass/fail report. It does not use GUI pin poking.
 
-**What does the browser simulate?** It calculates the result and animates a modeled wavefront. The separate **Verify in Logisim** action runs the actual combinational `.circ` through Logisim's native test-vector runner and compares its outputs. That batch check is not a clocked co-simulation of the wavefront.
-
-**What would be next?** Refactor a MAC lane as a PE, add A/B/accumulator registers, connect four PEs with neighbor forwarding, then add an FSM for load/compute/store/done and verify the Logisim outputs against the backend.
+**Does this implement the complete original 4×4 accelerator?** The verified new circuit is a clocked 2×2 PE mesh. The original 4×4 controller and memory projects are preserved, and larger browser sizes are behavioral models. The frontend does not control or co-simulate those original RAMs.

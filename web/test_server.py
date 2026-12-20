@@ -4,27 +4,23 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
-from server import InputError, find_logisim, logisim_2x2_package, logisim_image, logisim_package, logisim_test_vector, simulate, signed_word, verify_logisim_2x2
+from server import InputError, clocked_logisim_test_vector, find_clocked_logisim_runner, find_logisim, logisim_2x2_package, logisim_image, logisim_package, logisim_test_vector, simulate, signed_word, verify_logisim_2x2
 
 
 class SystolicModelTests(unittest.TestCase):
     def test_two_by_two_example_and_cycle_schedule(self):
         run = simulate([[1, 2], [3, 4]], [[5, 6], [7, 8]])
         self.assertEqual(run["result"], [[19, 22], [43, 50]])
-        self.assertEqual((run["tileSize"], run["wordBits"], run["cycles"], run["macCount"]), (2, 9, 4, 8))
+        self.assertEqual((run["tileSize"], run["wordBits"], run["cycles"], run["macCount"]), (2, 16, 4, 8))
         self.assertEqual([len(c["events"]) for c in run["timeline"][0]["cycles"]], [1, 3, 3, 1])
-        self.assertIn("combinational", run["mode"])
+        self.assertIn("clocked", run["mode"])
 
     def test_two_by_two_logisim_package_has_lane_values(self):
         with ZipFile(BytesIO(logisim_2x2_package([[1, 2], [3, 4]], [[5, 6], [7, 8]]))) as bundle:
-            self.assertIn("TPU_2x2_Parallel_MAC_Baseline.circ", bundle.namelist())
-            self.assertIn("logisim_test_vector.txt", bundle.namelist())
-            self.assertIn(b"19 22 43 50", bundle.read("logisim_test_vector.txt"))
-            lane_values = bundle.read("lane_values.csv").decode()
-            self.assertIn("C11,1,5,2,7,19", lane_values)
-            self.assertIn("C12,1,6,2,8,22", lane_values)
-            self.assertIn("C21,3,5,4,7,43", lane_values)
-            self.assertIn("C22,3,6,4,8,50", lane_values)
+            self.assertIn("TPU_2x2_Clocked_Systolic.circ", bundle.namelist())
+            self.assertIn("clocked_2x2_test_vector.txt", bundle.namelist())
+            self.assertIn(b"19 22 43 50", bundle.read("clocked_2x2_test_vector.txt"))
+            self.assertIn(b"Clocked 2x2 systolic PE mesh", bundle.read("RUN_CLOCKED_2x2.txt"))
 
     def test_logisim_operand_pins_are_four_bit_and_zero_extended(self):
         circuit_path = Path(__file__).resolve().parent.parent / "TPU_2x2_Parallel_MAC_Baseline.circ"
@@ -49,15 +45,42 @@ class SystolicModelTests(unittest.TestCase):
         self.assertIn("C11_A11[4] C11_B11[4]", vector)
         self.assertIn("1 5 2 7 1 6 2 8 3 5 4 7 3 6 4 8 19 22 43 50", vector)
 
-    @unittest.skipUnless(find_logisim(), "Logisim Evolution is not installed")
+    def test_clocked_wavefront_vector_skews_inputs_and_drains_all_outputs(self):
+        vector, result = clocked_logisim_test_vector([[1, 2], [3, 4]], [[5, 6], [7, 8]])
+        self.assertEqual(result, [[19, 22], [43, 50]])
+        self.assertIn("A1[16] A2[16] B1[16] B2[16]", vector)
+        self.assertIn("CLK11[1] CLK12[1] CLK21[1] CLK22[1]", vector)
+        self.assertIn("19 22 43 50", vector)
+        self.assertEqual(len([line for line in vector.splitlines() if line and not line.startswith("#")][-1].split()), 18)
+        saved = Path(__file__).resolve().parent.parent / "clocked_2x2_test_vector.txt"
+        self.assertEqual(saved.read_text(encoding="ascii"), vector)
+
+    def test_clocked_circuit_contains_four_registered_mac_lanes(self):
+        circuit_path = Path(__file__).resolve().parent.parent / "TPU_2x2_Clocked_Systolic.circ"
+        root = ET.parse(circuit_path).getroot()
+        circuit = next(c for c in root.findall("circuit") if c.get("name") == "SYSTOLIC2X2_CLOCKED")
+        labels = {
+            next((a.get("val") for a in comp.findall("a") if a.get("name") == "label"), None)
+            for comp in circuit.findall("comp") if comp.get("name") == "Pin"
+        }
+        self.assertTrue({"A1", "A2", "B1", "B2", "C11", "C12", "C21", "C22"}.issubset(labels))
+        self.assertTrue({f"CLK{r}{c}" for r in (1, 2) for c in (1, 2)}.issubset(labels))
+        self.assertEqual(sum(comp.get("name") == "Multiplier" for comp in circuit.findall("comp")), 4)
+        self.assertEqual(sum(comp.get("name") == "Adder" for comp in circuit.findall("comp")), 4)
+        self.assertEqual(sum(comp.get("name") == "Register" for comp in circuit.findall("comp")), 12)
+
+    @unittest.skipUnless(find_clocked_logisim_runner(), "Java 21 and Logisim Evolution 5.1 sequential runner are not installed")
     def test_actual_logisim_circuit_passes_demo_vector(self):
         run = verify_logisim_2x2([[1, 2], [3, 4]], [[5, 6], [7, 8]])
         self.assertTrue(run["passed"], run["report"])
         self.assertEqual(run["result"], [[19, 22], [43, 50]])
-        self.assertIn("Passed: 1, Failed: 0", run["report"])
+        self.assertIn("Passed: 8, Failed: 0", run["report"])
         max_width = verify_logisim_2x2([[15, 15], [15, 15]], [[15, 15], [15, 15]])
         self.assertTrue(max_width["passed"], max_width["report"])
         self.assertEqual(max_width["result"], [[450, 450], [450, 450]])
+        mixed = verify_logisim_2x2([[0, 3], [15, 2]], [[8, 9], [4, 1]])
+        self.assertTrue(mixed["passed"], mixed["report"])
+        self.assertEqual(mixed["result"], [[12, 3], [128, 137]])
 
     def test_four_by_four_wavefront_and_known_product(self):
         a = [[1, 2, 3, 4], [2, 0, 1, 3], [3, 1, 2, 0], [1, 1, 1, 1]]

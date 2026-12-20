@@ -65,7 +65,7 @@ def simulate(a: Any, b: Any) -> dict[str, Any]:
     if size not in SIZES:
         raise InputError("Choose a supported square size: 2×2, 4×4, 8×8, or 12×12.")
     tile_size = 2 if size == 2 else TILE
-    word_bits = 9 if size == 2 else WORD_BITS
+    word_bits = WORD_BITS
     unsigned = size == 2
     a = validate_matrix(a, "A", size, word_bits=4 if unsigned else WORD_BITS, unsigned=unsigned)
     b = validate_matrix(b, "B", size, word_bits=4 if unsigned else WORD_BITS, unsigned=unsigned)
@@ -139,7 +139,7 @@ def simulate(a: Any, b: Any) -> dict[str, Any]:
         "tileCount": tile_count,
         "wordBits": word_bits,
         "overflowPossible": overflow_possible,
-        "mode": "2×2 combinational MAC baseline (4 parallel dot-product lanes)" if size == 2 else ("single systolic tile" if size == TILE else "tiled 4×4 systolic array"),
+        "mode": "2×2 clocked systolic mesh (four registered PEs)" if size == 2 else ("single systolic tile" if size == TILE else "tiled 4×4 systolic array"),
         "a": a,
         "b": b,
     }
@@ -177,37 +177,29 @@ def logisim_package(a: Any, b: Any) -> bytes:
 
 
 def logisim_2x2_package(a: Any, b: Any) -> bytes:
-    """Bundle the 2x2 Logisim baseline with explicit lane inputs and expected outputs."""
+    """Bundle the clocked 2x2 PE mesh with matrices and its sequential test vector."""
     a = validate_matrix(a, "A", 2, word_bits=4, unsigned=True)
     b = validate_matrix(b, "B", 2, word_bits=4, unsigned=True)
-    result = [[sum(a[i][k] * b[k][j] for k in range(2)) for j in range(2)] for i in range(2)]
     archive = BytesIO()
     with ZipFile(archive, "w", ZIP_DEFLATED) as bundle:
-        bundle.write(ROOT.parent / "TPU_2x2_Parallel_MAC_Baseline.circ", "TPU_2x2_Parallel_MAC_Baseline.circ")
+        bundle.write(ROOT.parent / "TPU_2x2_Clocked_Systolic.circ", "TPU_2x2_Clocked_Systolic.circ")
         bundle.writestr("matrix_inputs.csv", "matrix,cell,value\n" + "".join(
             f"{matrix},{r + 1}{c + 1},{values[r][c]}\n"
             for matrix, values in (("A", a), ("B", b)) for r in range(2) for c in range(2)
         ))
-        vector, _ = logisim_test_vector(a, b)
-        bundle.writestr("logisim_test_vector.txt", vector)
-        bundle.writestr(
-            "lane_values.csv",
-            "lane,input_1,input_2,input_3,input_4,expected_output\n"
-            f"C11,{a[0][0]},{b[0][0]},{a[0][1]},{b[1][0]},{result[0][0]}\n"
-            f"C12,{a[0][0]},{b[0][1]},{a[0][1]},{b[1][1]},{result[0][1]}\n"
-            f"C21,{a[1][0]},{b[0][0]},{a[1][1]},{b[1][0]},{result[1][0]}\n"
-            f"C22,{a[1][0]},{b[0][1]},{a[1][1]},{b[1][1]},{result[1][1]}\n",
-        )
-        bundle.writestr(
-            "RUN_2x2_BASELINE.txt",
-            "This is the combinational 2x2 parallel-MAC baseline. It is not a clocked systolic array.\n"
-            "Open TPU_2x2_Parallel_MAC_Baseline.circ in Logisim Evolution.\n"
-            "For each output lane, enter its four values from lane_values.csv on the four labeled pins.\n"
-            "Each output equals (input_1 * input_2) + (input_3 * input_4).\n"
-            "Run from a terminal with: logisim-evolution --test-vector main logisim_test_vector.txt TPU_2x2_Parallel_MAC_Baseline.circ\n"
-            "The Tile Lab Verify in Logisim button runs this test vector automatically.\n"
-            "No clock, FSM, or RAM is present in this baseline circuit.\n",
-        )
+        vector, _ = clocked_logisim_test_vector(a, b)
+        bundle.writestr("clocked_2x2_test_vector.txt", vector)
+        bundle.writestr("RUN_CLOCKED_2x2.txt", (
+            "Clocked 2x2 systolic PE mesh\n\n"
+            "Open TPU_2x2_Clocked_Systolic.circ in Logisim Evolution 5.1.\n"
+            "The top-level circuit has matrix injection pins A1, A2, B1, and B2;\n"
+            "four WE and CLK controls; and outputs C11, C12, C21, and C22.\n"
+            "A advances to the right and B advances down through registered PEs.\n"
+            "Run this file with Java 21 and Logisim Evolution 5.1:\n"
+            "java -jar logisim-evolution-5.1.0-all.jar --test-vector SYSTOLIC2X2_CLOCKED clocked_2x2_test_vector.txt TPU_2x2_Clocked_Systolic.circ\n"
+            "All eight rows should pass. The Tile Lab Verify in Logisim action runs\n"
+            "the same sequential vector against the selected matrix values.\n"
+        ))
     return archive.getvalue()
 
 
@@ -244,23 +236,76 @@ def logisim_test_vector(a: list[list[int]], b: list[list[int]]) -> tuple[str, li
     return f"# Tile Lab 2x2 Logisim hardware check\n{header}\n{' '.join(map(str, inputs + expected))}\n", result
 
 
-def verify_logisim_2x2(a: Any, b: Any) -> dict[str, Any]:
-    """Run the actual 2x2 .circ circuit in Logisim Evolution's batch test runner."""
+def clocked_logisim_test_vector(a: Any, b: Any) -> tuple[str, list[list[int]]]:
+    """Build a four-beat, eight-vector wavefront test for the real registered 2x2 mesh."""
     a = validate_matrix(a, "A", 2, word_bits=4, unsigned=True)
     b = validate_matrix(b, "B", 2, word_bits=4, unsigned=True)
-    executable = find_logisim()
-    if executable is None:
-        raise InputError("Logisim Evolution was not found. Set TILE_LAB_LOGISIM_EXE to its executable path, then restart Tile Lab.")
-    circuit = ROOT.parent / "TPU_2x2_Parallel_MAC_Baseline.circ"
+    result = [[sum(a[r][k] * b[k][col] for k in range(2)) for col in range(2)] for r in range(2)]
+    names = ["A1", "A2", "B1", "B2", "WE11", "WE12", "WE21", "WE22",
+             "CLK11", "CLK12", "CLK21", "CLK22", "C11", "C12", "C21", "C22"]
+    widths = [16] * 4 + [1] * 8 + [16] * 4
+    header = " ".join(f"{name}[{width}]" for name, width in zip(names, widths))
+    accum = [[0, 0], [0, 0]]
+    rows: list[list[int]] = []
+    sequence = 1
+    for beat in range(4):
+        # Row A enters from the left; row 2 is skewed by one beat. Column B
+        # enters from above; column 2 is skewed by one beat as well.
+        a1 = a[0][beat] if beat < 2 else 0
+        a2 = a[1][beat - 1] if 1 <= beat <= 2 else 0
+        b1 = b[beat][0] if beat < 2 else 0
+        b2 = b[beat - 1][1] if 1 <= beat <= 2 else 0
+        operands = [a1, a2, b1, b2, 1, 1, 1, 1]
+        # A low phase lets the input buses settle. The rising edge then
+        # clocks all four PE accumulators and both forwarding registers.
+        prior = [accum[0][0], accum[0][1], accum[1][0], accum[1][1]]
+        rows.append([*operands, 0, 0, 0, 0, *prior, 1, sequence]); sequence += 1
+        for row in range(2):
+            for col in range(2):
+                k = beat - row - col
+                if 0 <= k < 2:
+                    accum[row][col] += a[row][k] * b[k][col]
+        observed = [accum[0][0], accum[0][1], accum[1][0], accum[1][1]]
+        rows.append([*operands, 1, 1, 1, 1, *observed, 1, sequence]); sequence += 1
+    vector = "# Clocked 2x2 systolic wavefront; matrices enter with one-beat row/column skew.\n"
+    vector += header + " <set> <seq>\n" + "\n".join(" ".join(map(str, row)) for row in rows) + "\n"
+    return vector, result
+
+
+def find_clocked_logisim_runner() -> list[str] | None:
+    """Find a Java 21 + Logisim 5.1 runner, which supports sequential test vectors."""
+    java_env = os.environ.get("TILE_LAB_LOGISIM_JAVA")
+    jar_env = os.environ.get("TILE_LAB_LOGISIM_JAR")
+    local = ROOT.parent.parent / "logisim-app"
+    java_candidates = [Path(java_env)] if java_env else []
+    java_candidates.extend((
+        local / "temurin-jre-21" / "jdk-21.0.13.1+2-jre" / "bin" / "java.exe",
+        Path(shutil.which("java") or "__missing_java__"),
+    ))
+    jar_candidates = [Path(jar_env)] if jar_env else []
+    jar_candidates.extend((local / "logisim-evolution-5.1.0-all.jar", ROOT.parent / "logisim-evolution-5.1.0-all.jar"))
+    java = next((str(path) for path in java_candidates if path.is_file()), None)
+    jar = next((str(path) for path in jar_candidates if path.is_file()), None)
+    return [java, "-jar", jar] if java and jar else None
+
+
+def verify_logisim_2x2(a: Any, b: Any) -> dict[str, Any]:
+    """Run all clock phases through the actual 2x2 registered PE mesh."""
+    a = validate_matrix(a, "A", 2, word_bits=4, unsigned=True)
+    b = validate_matrix(b, "B", 2, word_bits=4, unsigned=True)
+    runner = find_clocked_logisim_runner()
+    if runner is None:
+        raise InputError("The clocked circuit check needs Java 21 and Logisim Evolution 5.1. Set TILE_LAB_LOGISIM_JAVA and TILE_LAB_LOGISIM_JAR, then restart Tile Lab.")
+    circuit = ROOT.parent / "TPU_2x2_Clocked_Systolic.circ"
     if not circuit.is_file():
-        raise InputError("The 2×2 Logisim circuit file is missing from the project folder.")
-    vector, expected = logisim_test_vector(a, b)
+        raise InputError("The clocked 2×2 Logisim circuit file is missing from the project folder.")
+    vector, expected = clocked_logisim_test_vector(a, b)
     with tempfile.TemporaryDirectory(prefix="tile-lab-logisim-") as temporary:
         vector_path = Path(temporary) / "matrix_test.txt"
         vector_path.write_text(vector, encoding="ascii")
         try:
             completed = subprocess.run(
-                [executable, "--test-vector", "main", str(vector_path), str(circuit)],
+                [*runner, "--test-vector", "SYSTOLIC2X2_CLOCKED", str(vector_path), str(circuit)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -272,13 +317,13 @@ def verify_logisim_2x2(a: Any, b: Any) -> dict[str, Any]:
         except subprocess.TimeoutExpired as exc:
             raise InputError("Logisim's hardware check timed out after 60 seconds.") from exc
         report = (completed.stdout + "\n" + completed.stderr).strip()
-        passed = completed.returncode == 0 and "Passed: 1, Failed: 0" in report
+        passed = completed.returncode == 0 and "Passed: 8, Failed: 0" in report
         return {
             "passed": passed,
             "result": expected,
             "commandExitCode": completed.returncode,
             "report": report[-3000:],
-            "simulator": "Logisim Evolution batch test-vector runner",
+            "simulator": "Logisim Evolution 5.1 sequential test-vector runner",
         }
 
 
@@ -287,7 +332,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         if self.path == "/api/health":
-            return self._json(200, {"ok": True, "sizes": sorted(SIZES), "tileSize": TILE, "logisimAvailable": find_logisim() is not None})
+            return self._json(200, {"ok": True, "sizes": sorted(SIZES), "tileSize": TILE,
+                                    "logisimAvailable": find_logisim() is not None,
+                                    "clockedLogisimAvailable": find_clocked_logisim_runner() is not None})
         if self.path != "/" and self.path != "/index.html":
             return self._json(404, {"error": "Not found"})
         payload = (ROOT / "index.html").read_bytes()
