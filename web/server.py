@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parent
-SIZES = {4, 8, 12}
+SIZES = {2, 4, 8, 12}
 TILE = 4
 WORD_BITS = 16
 WORD_MODULUS = 1 << WORD_BITS
@@ -27,7 +27,7 @@ def signed_word(value: int) -> int:
     return value if value < WORD_MODULUS // 2 else value - WORD_MODULUS
 
 
-def validate_matrix(value: Any, name: str, size: int) -> list[list[int]]:
+def validate_matrix(value: Any, name: str, size: int, *, word_bits: int = WORD_BITS, unsigned: bool = False) -> list[list[int]]:
     if not isinstance(value, list) or len(value) != size:
         raise InputError(f"Matrix {name} must have {size} rows.")
     rows: list[list[int]] = []
@@ -38,8 +38,10 @@ def validate_matrix(value: Any, name: str, size: int) -> list[list[int]]:
         for col_index, item in enumerate(row):
             if isinstance(item, bool) or not isinstance(item, int):
                 raise InputError(f"Matrix {name}, cell {row_index + 1},{col_index + 1} must be an integer.")
-            if not -32768 <= item <= 32767:
-                raise InputError(f"Matrix {name}, cell {row_index + 1},{col_index + 1} must fit a signed 16-bit word.")
+            low, high = (0, (1 << word_bits) - 1) if unsigned else (-(1 << (word_bits - 1)), (1 << (word_bits - 1)) - 1)
+            if not low <= item <= high:
+                kind = f"unsigned {word_bits}-bit" if unsigned else f"signed {word_bits}-bit"
+                raise InputError(f"Matrix {name}, cell {row_index + 1},{col_index + 1} must fit an {kind} word.")
             parsed.append(item)
         rows.append(parsed)
     return rows
@@ -57,9 +59,12 @@ def simulate(a: Any, b: Any) -> dict[str, Any]:
         raise InputError("Matrix A must be a non-empty square matrix.")
     size = len(a)
     if size not in SIZES:
-        raise InputError("Choose a supported square size: 4×4, 8×8, or 12×12.")
-    a = validate_matrix(a, "A", size)
-    b = validate_matrix(b, "B", size)
+        raise InputError("Choose a supported square size: 2×2, 4×4, 8×8, or 12×12.")
+    tile_size = 2 if size == 2 else TILE
+    word_bits = 9 if size == 2 else WORD_BITS
+    unsigned = size == 2
+    a = validate_matrix(a, "A", size, word_bits=4 if unsigned else WORD_BITS, unsigned=unsigned)
+    b = validate_matrix(b, "B", size, word_bits=4 if unsigned else WORD_BITS, unsigned=unsigned)
 
     result = [[0 for _ in range(size)] for _ in range(size)]
     timeline: list[dict[str, Any]] = []
@@ -67,30 +72,30 @@ def simulate(a: Any, b: Any) -> dict[str, Any]:
     tile_count = 0
     total_cycles = 0
 
-    for tile_row in range(size // TILE):
-        for tile_col in range(size // TILE):
-            for tile_k in range(size // TILE):
+    for tile_row in range(size // tile_size):
+        for tile_col in range(size // tile_size):
+            for tile_k in range(size // tile_size):
                 tile_count += 1
                 tile_number = tile_count
                 base_cycle = total_cycles
-                partial = [[result[tile_row * TILE + i][tile_col * TILE + j]
-                            for j in range(TILE)] for i in range(TILE)]
-                block_a = [[a[tile_row * TILE + i][tile_k * TILE + k]
-                            for k in range(TILE)] for i in range(TILE)]
-                block_b = [[b[tile_k * TILE + k][tile_col * TILE + j]
-                            for j in range(TILE)] for k in range(TILE)]
+                partial = [[result[tile_row * tile_size + i][tile_col * tile_size + j]
+                            for j in range(tile_size)] for i in range(tile_size)]
+                block_a = [[a[tile_row * tile_size + i][tile_k * tile_size + k]
+                            for k in range(tile_size)] for i in range(tile_size)]
+                block_b = [[b[tile_k * tile_size + k][tile_col * tile_size + j]
+                            for j in range(tile_size)] for k in range(tile_size)]
                 tile_cycles: list[dict[str, Any]] = []
 
-                for local_cycle in range(3 * TILE - 2):
+                for local_cycle in range(3 * tile_size - 2):
                     events: list[dict[str, int]] = []
-                    for pe_row in range(TILE):
-                        for pe_col in range(TILE):
+                    for pe_row in range(tile_size):
+                        for pe_col in range(tile_size):
                             k = local_cycle - pe_row - pe_col
-                            if 0 <= k < TILE:
+                            if 0 <= k < tile_size:
                                 av = block_a[pe_row][k]
                                 bv = block_b[k][pe_col]
                                 product = av * bv
-                                partial[pe_row][pe_col] = signed_word(partial[pe_row][pe_col] + product)
+                                partial[pe_row][pe_col] = (partial[pe_row][pe_col] + product) if unsigned else signed_word(partial[pe_row][pe_col] + product)
                                 events.append({
                                     "row": pe_row,
                                     "col": pe_col,
@@ -99,15 +104,15 @@ def simulate(a: Any, b: Any) -> dict[str, Any]:
                                     "b": bv,
                                     "product": product,
                                     "accumulator": partial[pe_row][pe_col],
-                                    "outputRow": tile_row * TILE + pe_row,
-                                    "outputCol": tile_col * TILE + pe_col,
+                                    "outputRow": tile_row * tile_size + pe_row,
+                                    "outputCol": tile_col * tile_size + pe_col,
                                 })
                     mac_count += len(events)
                     tile_cycles.append({"cycle": base_cycle + local_cycle, "localCycle": local_cycle, "events": events})
 
-                for i in range(TILE):
-                    for j in range(TILE):
-                        result[tile_row * TILE + i][tile_col * TILE + j] = partial[i][j]
+                for i in range(tile_size):
+                    for j in range(tile_size):
+                        result[tile_row * tile_size + i][tile_col * tile_size + j] = partial[i][j]
 
                 timeline.append({
                     "tile": tile_number,
@@ -116,21 +121,21 @@ def simulate(a: Any, b: Any) -> dict[str, Any]:
                     "reductionTile": tile_k,
                     "cycles": tile_cycles,
                 })
-                total_cycles += 3 * TILE - 2
+                total_cycles += 3 * tile_size - 2
 
     overflow_possible = max((sum(abs(x) * abs(y) for x, y in zip(a_row, b_col))
                              for a_row in a for b_col in zip(*b)), default=0) > 32767
     return {
         "size": size,
-        "tileSize": TILE,
+        "tileSize": tile_size,
         "result": result,
         "timeline": timeline,
         "cycles": total_cycles,
         "macCount": mac_count,
         "tileCount": tile_count,
-        "wordBits": WORD_BITS,
+        "wordBits": word_bits,
         "overflowPossible": overflow_possible,
-        "mode": "single systolic tile" if size == TILE else "tiled 4×4 systolic array",
+        "mode": "2×2 combinational MAC baseline (4 parallel dot-product lanes)" if size == 2 else ("single systolic tile" if size == TILE else "tiled 4×4 systolic array"),
         "a": a,
         "b": b,
     }
@@ -167,6 +172,37 @@ def logisim_package(a: Any, b: Any) -> bytes:
     return archive.getvalue()
 
 
+def logisim_2x2_package(a: Any, b: Any) -> bytes:
+    """Bundle the 2x2 Logisim baseline with explicit lane inputs and expected outputs."""
+    a = validate_matrix(a, "A", 2, word_bits=4, unsigned=True)
+    b = validate_matrix(b, "B", 2, word_bits=4, unsigned=True)
+    result = [[sum(a[i][k] * b[k][j] for k in range(2)) for j in range(2)] for i in range(2)]
+    archive = BytesIO()
+    with ZipFile(archive, "w", ZIP_DEFLATED) as bundle:
+        bundle.write(ROOT.parent / "TPU_2x2_Parallel_MAC_Baseline.circ", "TPU_2x2_Parallel_MAC_Baseline.circ")
+        bundle.writestr("matrix_inputs.csv", "matrix,cell,value\n" + "".join(
+            f"{matrix},{r + 1}{c + 1},{values[r][c]}\n"
+            for matrix, values in (("A", a), ("B", b)) for r in range(2) for c in range(2)
+        ))
+        bundle.writestr(
+            "lane_values.csv",
+            "lane,input_1,input_2,input_3,input_4,expected_output\n"
+            f"C11,{a[0][0]},{b[0][0]},{a[0][1]},{b[1][0]},{result[0][0]}\n"
+            f"C12,{a[0][0]},{b[0][1]},{a[0][1]},{b[1][1]},{result[0][1]}\n"
+            f"C21,{a[1][0]},{b[0][0]},{a[1][1]},{b[1][0]},{result[1][0]}\n"
+            f"C22,{a[1][0]},{b[0][1]},{a[1][1]},{b[1][1]},{result[1][1]}\n",
+        )
+        bundle.writestr(
+            "RUN_2x2_BASELINE.txt",
+            "This is the combinational 2x2 parallel-MAC baseline. It is not a clocked systolic array.\n"
+            "Open TPU_2x2_Parallel_MAC_Baseline.circ in Logisim Evolution.\n"
+            "For each output lane, enter its four values from lane_values.csv on the four labeled pins.\n"
+            "Each output equals (input_1 * input_2) + (input_3 * input_4).\n"
+            "No clock, FSM, RAM, or automatic browser-to-Logisim interface is present.\n",
+        )
+    return archive.getvalue()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "TileLab/1.0"
 
@@ -190,10 +226,15 @@ class Handler(BaseHTTPRequestHandler):
                 if length < 2 or length > 16_000:
                     raise InputError("Request body is empty or too large.")
                 body = json.loads(self.rfile.read(length))
-                payload = logisim_package(body.get("a"), body.get("b"))
+                size = len(body.get("a", [])) if isinstance(body.get("a"), list) else 0
+                if size == 2:
+                    payload = logisim_2x2_package(body.get("a"), body.get("b"))
+                else:
+                    payload = logisim_package(body.get("a"), body.get("b"))
                 self.send_response(200)
                 self.send_header("Content-Type", "application/zip")
-                self.send_header("Content-Disposition", 'attachment; filename="tile-lab-logisim-4x4.zip"')
+                filename = "tile-lab-logisim-2x2.zip" if size == 2 else "tile-lab-logisim-4x4.zip"
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
                 self.send_header("Content-Length", str(len(payload)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()

@@ -1,96 +1,78 @@
-# TPU-Inspired Matrix Multiplier
+# TPU-Inspired Matrix Multiplier and Tile Lab
 
-A learning project for matrix multiplication hardware. It combines the original Logisim Evolution circuits with **Tile Lab**, a local web workbench that accepts matrices, runs a 16-bit systolic-array behavioral simulation, and shows every clock cycle and multiply-accumulate operation.
-
-> Tile Lab's animation and output table are a cycle-by-cycle behavioral model of the repository's 4×4 processing-element (PE) datapath. It does not drive Logisim's clock or read its output memory. For 4×4 inputs, **Export Logisim RAM images** creates files for the actual operand and instruction memories so you can run the included circuit in Logisim Evolution.
+Tile Lab is a local browser workbench for matrix multiplication. It sends matrix values to a Python backend, shows per-cycle processing-element activity, and reports the result. The repository also includes the original 4×4 Logisim projects and a separate 2×2 Logisim parallel-MAC baseline.
 
 ## Run Tile Lab on Windows
 
-1. Install Python 3.10 or newer if it is not already installed.
-2. Double-click [`start_tile_lab.cmd`](start_tile_lab.cmd), or run these commands from this folder:
-
-   ```powershell
-   python web/server.py
-   ```
-
+1. Install Python 3.10 or newer.
+2. Double-click `start_tile_lab.cmd`, or run `python web/server.py` in this folder.
 3. Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
-4. Edit matrices A and B, choose 4×4, 8×8, or 12×12, then choose **Run simulation**. Use the cycle slider, arrows, or Play to inspect the wavefront.
+4. Choose 2×2 for the supplied demo, edit matrices A and B, and select **Run simulation**. The backend returns the output matrix and a four-cycle explanatory wavefront trace. The 4×4, 8×8, and 12×12 behavioral modes remain available.
 
-The server uses only Python's standard library. It listens on the local loopback interface and sends no matrix data to a remote service.
+The server uses Python's standard library and binds to loopback. Matrix data stays on this machine.
 
-## What Tile Lab shows
+## 2×2 Logisim circuit
 
-- **Inputs:** editable signed 16-bit matrix values.
-- **4×4 systolic tile:** sixteen PE cells, each performing a multiply-accumulate (MAC).
-- **Clock trace:** staggered operands meet at each PE at local cycle `k + row + column`.
-- **Tiled runs:** 8×8 and 12×12 matrices are split into 4×4 blocks. Each output block runs once for each reduction block.
-- **Output memory:** the computed C matrix.
-- **Word behavior:** products are accumulated with signed 16-bit two's-complement wrap, matching the datapath register width.
-
-The web model uses row-major tile order. For a matrix side of `N`, the operation performs `N³` MACs. One 4×4 tile needs 10 cycles (fill, compute, drain). For larger sizes, a tile run is repeated for each output and reduction tile.
-
-The GitHub Actions workflow runs the simulator tests on Python 3.10, 3.11, and 3.12 for pushes and pull requests.
-
-## Original Logisim Evolution circuits
-
-The repository includes both architectures from the original project:
-
-- [`MMULT_SYSTOLIC.circ`](MMULT_SYSTOLIC.circ): PE, 4×4 PE mesh, controller, RAMs, instruction memory and related circuits.
-- [`MMULT_TILING.circ`](MMULT_TILING.circ): tiled matrix multiplier and controller circuits.
-
-Open `MMULT_SYSTOLIC.circ` in [Logisim Evolution](https://github.com/logisim-evolution/logisim-evolution/releases). Select `MMULT4` to inspect the 4×4 PE mesh, or `SYSTOLIC_4X4` to inspect the controller and memories. For a 4×4 web input, click **Export Logisim RAM images**, extract the ZIP, and right-click each of `RAM_A`, `RAM_B`, and `INSTRUCTION_RAM` to choose **Load Image** and load its matching `.hex` file. Then choose **Simulate → Auto-Tick Enabled**. The instruction image contains the source workbook's 4×4 sequence: `1000 2000 3000 4000`.
-
-![Complete circuit](DOCS/complete_circuit.png)
-
-![Processing element](DOCS/PE.png)
-
-![Systolic array](DOCS/systolic.png)
-
-![Example output RAM](DOCS/output.png)
-
-## Project layout
+[`TPU_2x2_Parallel_MAC_Baseline.circ`](TPU_2x2_Parallel_MAC_Baseline.circ) is a **combinational 2×2 matrix-multiplication datapath** built from four parallel dot-product lanes. Each lane has two 9-bit multipliers feeding one 9-bit adder:
 
 ```text
-web/
-  index.html          Local interactive interface
-  server.py           HTTP API and cycle-by-cycle systolic model
-  test_server.py      Model and API validation tests
-docs/
-  architecture.md     Datapath, cycle schedule, and model details
-MMULT_SYSTOLIC.circ   Original systolic Logisim project
-MMULT_TILING.circ     Original tiled Logisim project
-EXCEL_SHEETS/         Original matrix and instruction tools
-DOCS/                 Original project circuit screenshots
-start_tile_lab.cmd    Windows launcher
+Cij = Ai1 × B1j + Ai2 × B2j
 ```
 
-## Test the model
+All four outputs are computed in parallel. The inputs are unsigned 9-bit ports; the intended demo inputs are 0–15, giving a maximum output of 450.
+
+The browser does not control Logisim or read its output pins. The 2×2 browser trace is a backend schedule model; the downloadable Logisim circuit is a combinational baseline and must be entered and checked in Logisim separately. It is not a finished clocked systolic accelerator.
+
+### Run the sample in Logisim
+
+1. Install Logisim Evolution 4.0.0 or a compatible newer release.
+2. Open `TPU_2x2_Parallel_MAC_Baseline.circ`.
+3. Use the Poke tool to enter the four lane operands from `lane_values.csv` on pins with matching labels.
+4. Read each decimal output and compare with the expected value.
+
+The sample inputs are:
+
+```text
+A = [[1, 2], [3, 4]]
+B = [[5, 6], [7, 8]]
+C = [[19, 22], [43, 50]]
+```
+
+In Tile Lab, **Export Logisim package** creates a ZIP with the `.circ`, matrix values, and mapped lane values for the current 2×2 inputs. It exports a manual test setup; it does not launch or control Logisim.
+
+### Full systolic accelerator status
+
+The 2×2 file has no operand/partial-sum register chain, FSM, RAM/ROM loading, instruction decode, automatic START, or DONE control. Those blocks are needed for a clocked systolic accelerator and are not claimed as implemented. The original upstream repository's 4×4 project remains included separately.
+
+## Original Logisim projects
+
+- [`MMULT_SYSTOLIC.circ`](MMULT_SYSTOLIC.circ): original PE, 4×4 PE mesh, controller, memories, and related circuits.
+- [`MMULT_TILING.circ`](MMULT_TILING.circ): original tiled matrix multiplier and controller circuits.
+- `EXCEL_SHEETS/`: original matrix converter and instruction tools.
+
+Open `MMULT_SYSTOLIC.circ` in Logisim Evolution and select `MMULT4` or `SYSTOLIC_4X4` to inspect the original circuits. Tile Lab's 4×4/8×8/12×12 runs are behavioral models. The existing 4×4 RAM export supplies memory image files; it does not establish that the hardware program produces the browser output.
+
+## Verification status
+
+- Backend tests check the 2×2 expected result, four-cycle event schedule, input range, and package contents, along with the existing 4×4 and tiled model behavior.
+- Logisim Evolution 4.0.0 opened the 2×2 `.circ` file, but the desktop became locked before pin-level entry and output inspection. The circuit output has therefore **not yet been verified in Logisim**.
+
+Run the backend test suite with:
 
 ```powershell
 python -m unittest discover -s web -v
 ```
 
-Tests check the known 4×4 product, wavefront activity and cycle count, 8×8/12×12 tiled results, signed overflow behavior, and input validation.
+## Changes in this fork
 
-## Manual Logisim workflow
-
-1. Open `EXCEL_SHEETS/MATRIX_CONVERTER.xlsx` to prepare matrix words.
-2. Load the generated values into the A and B RAMs in Logisim.
-3. Use `EXCEL_SHEETS/INSTRUCTION_RAM_GENERATOR.xlsx` to prepare instruction words for the circuit's instruction RAM.
-4. Enable **Simulate → Ticks Enabled** and **Simulate → Auto-Tick Enabled**.
-5. Inspect the output RAM after the instruction sequence completes.
-
-The spreadsheets remain useful for exploring the original circuit. Tile Lab offers a simpler way to enter inputs and watch the 4×4 MAC wavefront.
-
-## Improvements in this fork
-
-- Added a local web workbench with editable matrix inputs and a Python simulation API.
-- Added a cycle-by-cycle view of all 16 PEs, MAC activity, and the output matrix.
-- Added 4×4, 8×8, and 12×12 tiled behavioral runs with explicit 16-bit accumulator semantics.
-- Added automated verification for known products, tiled results, overflow, and invalid inputs.
-- Added GitHub Actions checks across three Python versions.
-- Reworked the README and added an architecture guide and one-click Windows launcher.
+- Added Tile Lab, a local frontend connected to a Python HTTP backend.
+- Added editable matrix inputs, playback controls, per-cycle PE activity, MAC counts, and output matrices.
+- Added signed 16-bit 4×4 tiled behavioral simulation for 4×4, 8×8, and 12×12 matrices.
+- Added a 2×2 mode with unsigned 4-bit inputs, a 9-bit result, and four parallel dot-product lanes.
+- Added a downloadable Logisim 2×2 package with mapped lane inputs and expected values for manual checking.
+- Added automated tests for the 2×2 example, validation, export package, existing wavefronts, tiling, and overflow.
+- Preserved the upstream circuits, spreadsheets, and license with attribution.
 
 ## Provenance and license
 
-This working fork is [PremChandraSagarV-colab/tpu-inspired-ai-matrix-multiplication-accelerator](https://github.com/PremChandraSagarV-colab/tpu-inspired-ai-matrix-multiplication-accelerator). The Logisim circuits and spreadsheets originated in [h-kxn/tpu-inspired-ai-matrix-multiplication-accelerator](https://github.com/h-kxn/tpu-inspired-ai-matrix-multiplication-accelerator). Existing project content is licensed under the MIT License in [`LICENSE`](LICENSE).
+This working fork is [PremChandraSagarV-colab/tpu-inspired-ai-matrix-multiplication-accelerator](https://github.com/PremChandraSagarV-colab/tpu-inspired-ai-matrix-multiplication-accelerator). The original Logisim projects and spreadsheets came from [Hassaan Khan's repository](https://github.com/h-kxn/tpu-inspired-ai-matrix-multiplication-accelerator). The project is licensed under the MIT License in [`LICENSE`](LICENSE).

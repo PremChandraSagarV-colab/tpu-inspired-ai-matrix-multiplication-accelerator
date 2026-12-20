@@ -2,10 +2,26 @@ import unittest
 from io import BytesIO
 from zipfile import ZipFile
 
-from server import InputError, logisim_image, logisim_package, simulate, signed_word
+from server import InputError, logisim_2x2_package, logisim_image, logisim_package, simulate, signed_word
 
 
 class SystolicModelTests(unittest.TestCase):
+    def test_two_by_two_example_and_cycle_schedule(self):
+        run = simulate([[1, 2], [3, 4]], [[5, 6], [7, 8]])
+        self.assertEqual(run["result"], [[19, 22], [43, 50]])
+        self.assertEqual((run["tileSize"], run["wordBits"], run["cycles"], run["macCount"]), (2, 9, 4, 8))
+        self.assertEqual([len(c["events"]) for c in run["timeline"][0]["cycles"]], [1, 3, 3, 1])
+        self.assertIn("combinational", run["mode"])
+
+    def test_two_by_two_logisim_package_has_lane_values(self):
+        with ZipFile(BytesIO(logisim_2x2_package([[1, 2], [3, 4]], [[5, 6], [7, 8]]))) as bundle:
+            self.assertIn("TPU_2x2_Parallel_MAC_Baseline.circ", bundle.namelist())
+            lane_values = bundle.read("lane_values.csv").decode()
+            self.assertIn("C11,1,5,2,7,19", lane_values)
+            self.assertIn("C12,1,6,2,8,22", lane_values)
+            self.assertIn("C21,3,5,4,7,43", lane_values)
+            self.assertIn("C22,3,6,4,8,50", lane_values)
+
     def test_four_by_four_wavefront_and_known_product(self):
         a = [[1, 2, 3, 4], [2, 0, 1, 3], [3, 1, 2, 0], [1, 1, 1, 1]]
         b = [[2, 1, 0, 3], [1, 2, 3, 0], [0, 1, 2, 1], [3, 0, 1, 2]]
@@ -32,7 +48,7 @@ class SystolicModelTests(unittest.TestCase):
 
     def test_rejects_unsupported_or_malformed_data(self):
         with self.assertRaises(InputError):
-            simulate([[1, 2], [3, 4]], [[1, 2], [3, 4]])
+            simulate([[1] * 3 for _ in range(3)], [[1] * 3 for _ in range(3)])
         with self.assertRaises(InputError):
             simulate([[1] * 4 for _ in range(4)], [[1] * 3 for _ in range(4)])
         with self.assertRaises(InputError):
@@ -52,6 +68,8 @@ class SystolicModelTests(unittest.TestCase):
             self.assertIn(b"Load Image", bundle.read("LOAD_IN_LOGISIM.txt"))
         with self.assertRaises(InputError):
             logisim_image([[0] * 3 for _ in range(4)])
+        with self.assertRaises(InputError):
+            simulate([[16, 0], [0, 0]], [[1, 0], [0, 1]])
 
 
 if __name__ == "__main__":
